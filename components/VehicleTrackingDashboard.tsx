@@ -134,8 +134,10 @@ export default function VehicleTrackingDashboard() {
   useEffect(() => {
     if (status === 'unauthenticated') {
       router.push('/login');
+    } else if (status === 'authenticated' && company.id !== 'chintamani') {
+      router.replace('/');
     }
-  }, [status, router]);
+  }, [status, company.id, router]);
 
   const { data, isLoading, refetch, isFetching } = useQuery<VehicleTrackingResult & { success: boolean }>({
     queryKey: ['vehicle-tracking', selectedMonth, selectedYear, carryForward],
@@ -152,7 +154,7 @@ export default function VehicleTrackingDashboard() {
       }
       return json;
     },
-    enabled: status === 'authenticated',
+    enabled: status === 'authenticated' && company.id === 'chintamani',
     staleTime: 0,
   });
 

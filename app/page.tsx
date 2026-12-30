@@ -1874,15 +1874,17 @@ export default function Dashboard() {
             
             {/* Right: Action Buttons + User Profile */}
             <div className="flex flex-shrink-0 gap-2 items-center">
-              <Button
-                onClick={() => router.push('/vehicle-tracking')}
-                size="lg"
-                className={`${theme.headerSecondaryBtn} shadow font-semibold text-xs sm:text-sm md:text-base px-2 sm:px-3 md:px-4 active:scale-95 transition-transform duration-150`}
-              >
-                <Truck className="mr-1 sm:mr-2 h-4 w-4 md:h-5 md:w-5" />
-                <span className="hidden md:inline">Vehicle Tracking</span>
-                <span className="md:hidden">Vehicles</span>
-              </Button>
+              {isChintamani && (
+                <Button
+                  onClick={() => router.push('/vehicle-tracking')}
+                  size="lg"
+                  className={`${theme.headerSecondaryBtn} shadow font-semibold text-xs sm:text-sm md:text-base px-2 sm:px-3 md:px-4 active:scale-95 transition-transform duration-150`}
+                >
+                  <Truck className="mr-1 sm:mr-2 h-4 w-4 md:h-5 md:w-5" />
+                  <span className="hidden md:inline">Vehicle Tracking</span>
+                  <span className="md:hidden">Vehicles</span>
+                </Button>
+              )}
               <Button 
                 onClick={createNewLR} 
                 size="lg"

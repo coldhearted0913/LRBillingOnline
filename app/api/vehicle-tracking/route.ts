@@ -24,6 +24,12 @@ export async function GET(request: NextRequest) {
   try {
     const { ctx, error } = await requireSessionCompany();
     if (error) return error;
+    if (ctx.companyId !== 'chintamani') {
+      return NextResponse.json(
+        { success: false, error: 'Vehicle tracking is only enabled for Chintamani Transport' },
+        { status: 403 }
+      );
+    }
 
     const sp = request.nextUrl.searchParams;
     const monthParam = sp.get('month');
@@ -101,6 +107,12 @@ export async function POST(request: NextRequest) {
   try {
     const { ctx, error } = await requireSessionCompany();
     if (error) return error;
+    if (ctx.companyId !== 'chintamani') {
+      return NextResponse.json(
+        { success: false, error: 'Vehicle tracking is only enabled for Chintamani Transport' },
+        { status: 403 }
+      );
+    }
 
     const body = await request.json().catch(() => ({}));
     const vehicleNumber = sanitizeVehicleNumber(body.vehicleNumber);

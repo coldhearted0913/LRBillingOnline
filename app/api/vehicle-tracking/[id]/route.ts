@@ -9,6 +9,12 @@ export async function DELETE(
   try {
     const { ctx, error } = await requireSessionCompany();
     if (error) return error;
+    if (ctx.companyId !== 'chintamani') {
+      return NextResponse.json(
+        { success: false, error: 'Vehicle tracking is only enabled for Chintamani Transport' },
+        { status: 403 }
+      );
+    }
 
     const existing = await prisma.vehiclePaymentEntry.findFirst({
       where: {
