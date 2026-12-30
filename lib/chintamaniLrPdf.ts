@@ -1,3 +1,4 @@
+import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import puppeteer from 'puppeteer';
@@ -277,7 +278,7 @@ export function renderChintamaniLrHtml(lr: LRData): string {
     padding: 0;
   }
   body {
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
     color: #9e1b13;
     background: #ffffff;
     font-size: 13px;
@@ -316,7 +317,7 @@ export function renderChintamaniLrHtml(lr: LRData): string {
     font-weight: 400;
     color: #b42318;
     line-height: 1.28;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
     font-variant-numeric: lining-nums tabular-nums;
     white-space: nowrap;
   }
@@ -341,7 +342,7 @@ export function renderChintamaniLrHtml(lr: LRData): string {
     flex-shrink: 0;
   }
   .brand-title {
-    font-family: "Times New Roman", Georgia, serif;
+    font-family: "Times New Roman", "Liberation Serif", Georgia, serif;
     font-size: 29.5px;
     font-weight: 900;
     line-height: 1.05;
@@ -351,7 +352,7 @@ export function renderChintamaniLrHtml(lr: LRData): string {
     white-space: nowrap;
   }
   .brand-sub {
-    font-family: "Times New Roman", Georgia, serif;
+    font-family: "Times New Roman", "Liberation Serif", Georgia, serif;
     font-size: 18px;
     font-weight: 900;
     line-height: 1.15;
@@ -362,7 +363,7 @@ export function renderChintamaniLrHtml(lr: LRData): string {
     white-space: nowrap;
   }
   .brand-risk {
-    font-family: "Times New Roman", Georgia, serif;
+    font-family: "Times New Roman", "Liberation Serif", Georgia, serif;
     font-size: 18px;
     font-weight: 900;
     line-height: 1.15;
@@ -384,7 +385,7 @@ export function renderChintamaniLrHtml(lr: LRData): string {
     text-align: center;
   }
   .prop-info {
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
     font-size: 11.5px;
     font-weight: 400;
     font-variant-numeric: lining-nums tabular-nums;
@@ -396,7 +397,7 @@ export function renderChintamaniLrHtml(lr: LRData): string {
   .bank-box {
     width: 100%;
     border-collapse: collapse;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: Arial, "Liberation Sans", Helvetica, sans-serif;
     font-variant-numeric: lining-nums tabular-nums;
     font-size: 11.5px;
     color: #9e1b13;
@@ -623,6 +624,48 @@ export function renderChintamaniLrHtml(lr: LRData): string {
 </html>`;
 }
 
+function resolveChromiumExecutable(): string | undefined {
+  const envCandidates = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    process.env.CHROMIUM_PATH,
+  ].filter((p): p is string => Boolean(p && p.trim()));
+
+  for (const candidate of envCandidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+
+  try {
+    const bundled = puppeteer.executablePath();
+    if (bundled && fs.existsSync(bundled)) return bundled;
+  } catch {
+    // Ignore when PUPPETEER_SKIP_DOWNLOAD is set on Railway
+  }
+
+  const systemCandidates = [
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ];
+  for (const candidate of systemCandidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+
+  try {
+    const found = execSync('which chromium chromium-browser google-chrome 2>/dev/null', {
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .map((line) => line.trim())
+      .find((line) => line && fs.existsSync(line));
+    if (found) return found;
+  } catch {
+    // Fall through to puppeteer default error
+  }
+
+  return undefined;
+}
+
 export async function generateChintamaniLrPdf(lr: LRData, submissionDate: string): Promise<string> {
   const outputDir = path.join(process.cwd(), 'invoices', submissionDate);
   fs.mkdirSync(outputDir, { recursive: true });
@@ -632,14 +675,17 @@ export async function generateChintamaniLrPdf(lr: LRData, submissionDate: string
 
   const html = renderChintamaniLrHtml(lr);
 
-  const systemChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  const executablePath = resolveChromiumExecutable();
   const launchOpts: Parameters<typeof puppeteer.launch>[0] = {
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-gpu',
+    ],
+    ...(executablePath ? { executablePath } : {}),
   };
-  if (!fs.existsSync(puppeteer.executablePath()) && fs.existsSync(systemChrome)) {
-    launchOpts.executablePath = systemChrome;
-  }
 
   const browser = await puppeteer.launch(launchOpts);
   try {
