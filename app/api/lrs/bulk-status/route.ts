@@ -1,26 +1,29 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { requireSessionCompany } from '@/lib/auth-company';
 
-// PATCH /api/lrs/bulk-status - Update status for multiple LRs
+// PATCH /api/lrs/bulk-status - Update status for multiple LRs (company-scoped)
 export async function PATCH(request: NextRequest) {
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const { lrNumbers, status } = await request.json();
-    
+
     if (!Array.isArray(lrNumbers) || lrNumbers.length === 0) {
       return NextResponse.json(
         { success: false, error: 'No LR numbers provided' },
         { status: 400 }
       );
     }
-    
+
     if (!status) {
       return NextResponse.json(
         { success: false, error: 'Status is required' },
         { status: 400 }
       );
     }
-    
-    // Valid statuses
+
     const validStatuses = ['LR Done', 'LR Collected', 'Bill Done', 'Bill Submitted', 'Cancelled'];
     if (!validStatuses.includes(status)) {
       return NextResponse.json(
@@ -28,10 +31,10 @@ export async function PATCH(request: NextRequest) {
         { status: 400 }
       );
     }
-    
-    // Update all selected LRs
+
     await prisma.lR.updateMany({
       where: {
+        companyId: ctx.companyId,
         lrNo: {
           in: lrNumbers,
         },
@@ -40,9 +43,9 @@ export async function PATCH(request: NextRequest) {
         status,
       },
     });
-    
-    return NextResponse.json({ 
-      success: true, 
+
+    return NextResponse.json({
+      success: true,
       message: `Updated ${lrNumbers.length} LR(s) to status: ${status}`,
       count: lrNumbers.length,
       status,
@@ -55,4 +58,3 @@ export async function PATCH(request: NextRequest) {
     );
   }
 }
-

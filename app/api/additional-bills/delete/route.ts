@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { deleteLR } from '@/lib/database';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export async function DELETE(request: NextRequest) {
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const data = await request.json();
     const { lrNo, billNo } = data;
 
@@ -13,8 +17,7 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // Delete the LR entry
-    await deleteLR(lrNo);
+    await deleteLR(lrNo, ctx.email, ctx.companyId);
 
     return NextResponse.json({
       success: true,

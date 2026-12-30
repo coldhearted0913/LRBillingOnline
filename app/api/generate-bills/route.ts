@@ -3,6 +3,7 @@ import { getLRByNumber, updateLR } from '@/lib/database';
 import { generateAllFilesForLRNoFinal, resetFinalSubmissionSheet, appendFinalSubmissionSheetBatch } from '@/lib/excelGenerator';
 import { uploadMultipleFiles } from '@/lib/s3Upload';
 import path from 'path';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 async function withConcurrency<T, R>(items: T[], limit: number, worker: (item: T, idx: number) => Promise<R>): Promise<R[]> {
   const results: R[] = [] as any;
@@ -25,7 +26,10 @@ async function withConcurrency<T, R>(items: T[], limit: number, worker: (item: T
 
 export async function POST(request: NextRequest) {
   try {
-    const { lrNumbers, submissionDate, signatureImagePath } = await request.json(); // NEW: Accept signature
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
+    const { lrNumbers, submissionDate, signatureImagePath } = await request.json();
     
     // Validate input
     if (!Array.isArray(lrNumbers) || lrNumbers.length === 0) {
@@ -74,7 +78,7 @@ export async function POST(request: NextRequest) {
 
     const worker = async (lrNo: string) => {
       try {
-        const lrData = await getLRByNumber(lrNo);
+        const lrData = await getLRByNumber(lrNo, ctx.companyId);
         if (!lrData) { errors.push({ lrNo, error: 'LR not found' }); return; }
         if (!lrData['Vehicle Type']) { errors.push({ lrNo, error: 'Missing Vehicle Type' }); return; }
         const files = await generateAllFilesForLRNoFinal(lrData, submissionDate, signatureImagePath);
@@ -89,7 +93,7 @@ export async function POST(request: NextRequest) {
           s3Results = await uploadMultipleFiles(toUpload, submissionDate);
         } catch (s3Error) { console.log('S3 upload skipped or failed:', s3Error); }
         try {
-          await updateLR(lrNo, { status: 'Bill Done', 'Bill Submission Date': submissionDate } as any);
+          await updateLR(lrNo, { status: 'Bill Done', 'Bill Submission Date': submissionDate } as any, ctx.companyId);
         } catch (statusError) { console.log('Failed to update status, but files generated:', statusError); }
         selectedLrsData.push(lrData);
         results.push({ lrNo, success: true, files: { lrFile: lrFileRel, invoiceFile: invoiceFileRel, finalSheet: 'Final Submission Sheet.xlsx' }, s3Upload: s3Results });

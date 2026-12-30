@@ -1,36 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { sanitizeVehicleNumber } from '@/lib/utils/sanitize';
 import { applyApiMiddleware } from '@/lib/middleware/apiMiddleware';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export const dynamic = 'force-dynamic';
 
-// GET: Fetch vehicles by type
+// GET: Fetch vehicles (optionally filtered by type), company-scoped
 export async function GET(request: NextRequest) {
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const { searchParams } = new URL(request.url);
     const vehicleType = searchParams.get('vehicleType');
 
-    if (!vehicleType) {
-      return NextResponse.json(
-        { error: "Vehicle type is required" },
-        { status: 400 }
-      );
+    const where: any = { companyId: ctx.companyId };
+    if (vehicleType) {
+      where.vehicleType = vehicleType.toUpperCase();
     }
 
     const vehicles = await prisma.vehicle.findMany({
-      where: {
-        vehicleType: vehicleType.toUpperCase(),
-      },
+      where,
       orderBy: {
         vehicleNumber: 'asc',
       },
     });
 
     return NextResponse.json(
-      { vehicles: vehicles.map(v => v.vehicleNumber) },
+      {
+        vehicles: vehicles.map(v => v.vehicleNumber),
+        vehicleRecords: vehicles.map(v => ({
+          id: v.id,
+          vehicleNumber: v.vehicleNumber,
+          vehicleType: v.vehicleType,
+        })),
+      },
       { status: 200 }
     );
   } catch (error: any) {
@@ -42,20 +47,14 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST: Add new vehicle
+// POST: Add new vehicle (company-scoped)
 export async function POST(request: NextRequest) {
-  // Apply rate limiting and CSRF protection
   const middlewareResponse = await applyApiMiddleware(request);
   if (middlewareResponse) return middlewareResponse;
 
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
     let { vehicleNumber, vehicleType } = await request.json();
 
@@ -66,14 +65,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Sanitize vehicle input
     vehicleNumber = sanitizeVehicleNumber(vehicleNumber);
-    vehicleType = sanitizeVehicleNumber(vehicleType); // Vehicle type uses same sanitization
+    vehicleType = sanitizeVehicleNumber(vehicleType);
 
-    // Check if vehicle already exists
     const existingVehicle = await prisma.vehicle.findUnique({
       where: {
-        vehicleNumber_vehicleType: {
+        companyId_vehicleNumber_vehicleType: {
+          companyId: ctx.companyId,
           vehicleNumber: vehicleNumber.toUpperCase(),
           vehicleType: vehicleType.toUpperCase(),
         },
@@ -89,6 +87,7 @@ export async function POST(request: NextRequest) {
 
     const vehicle = await prisma.vehicle.create({
       data: {
+        companyId: ctx.companyId,
         vehicleNumber: vehicleNumber.toUpperCase(),
         vehicleType: vehicleType.toUpperCase(),
       },
@@ -107,20 +106,14 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// DELETE: Remove vehicle
+// DELETE: Remove vehicle (company-scoped)
 export async function DELETE(request: NextRequest) {
-  // Apply rate limiting and CSRF protection
   const middlewareResponse = await applyApiMiddleware(request);
   if (middlewareResponse) return middlewareResponse;
 
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
     const { searchParams } = new URL(request.url);
     const vehicleNumber = searchParams.get('vehicleNumber');
@@ -135,7 +128,8 @@ export async function DELETE(request: NextRequest) {
 
     const deletedVehicle = await prisma.vehicle.delete({
       where: {
-        vehicleNumber_vehicleType: {
+        companyId_vehicleNumber_vehicleType: {
+          companyId: ctx.companyId,
           vehicleNumber: vehicleNumber.toUpperCase(),
           vehicleType: vehicleType.toUpperCase(),
         },

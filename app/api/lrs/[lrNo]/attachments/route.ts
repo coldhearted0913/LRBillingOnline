@@ -58,7 +58,7 @@ export async function POST(request: NextRequest, { params }: { params: { lrNo: s
       return NextResponse.json({ success: false, error: 'No files provided' }, { status: 400 });
     }
 
-    const existing = await getLRByNumber(sanitizedLrNo);
+    const existing = await getLRByNumber(sanitizedLrNo, (session as any)?.user?.companyId || 'mangesh');
     if (!existing) return NextResponse.json({ success: false, error: 'LR not found' }, { status: 404 });
 
     // Validation rules
@@ -118,7 +118,7 @@ export async function POST(request: NextRequest, { params }: { params: { lrNo: s
     }
 
     const combined = [...(existing.attachments || []), ...uploaded];
-    const ok = await updateLR(sanitizedLrNo, { attachments: combined } as any);
+    const ok = await updateLR(sanitizedLrNo, { attachments: combined } as any, (session as any)?.user?.companyId || 'mangesh');
     if (!ok) {
       return NextResponse.json({ success: false, error: 'Failed to save attachments (check DB migration)' }, { status: 500 });
     }
@@ -170,7 +170,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { lrNo:
     const { url } = await request.json();
     if (!url) return NextResponse.json({ success: false, error: 'Missing url' }, { status: 400 });
 
-    const existing = await getLRByNumber(lrNo);
+    const existing = await getLRByNumber(lrNo, (session as any)?.user?.companyId || 'mangesh');
     if (!existing) return NextResponse.json({ success: false, error: 'LR not found' }, { status: 404 });
     const attachments = (existing.attachments || []) as any[];
     const idx = attachments.findIndex((a) => a?.url === url);
@@ -181,7 +181,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { lrNo:
     if (attachments[idx]?.thumbUrl) await deleteFromS3({ url: attachments[idx].thumbUrl });
 
     attachments.splice(idx, 1);
-    const ok = await updateLR(lrNo, { attachments } as any);
+    const ok = await updateLR(lrNo, { attachments } as any, (session as any)?.user?.companyId || 'mangesh');
     if (!ok) return NextResponse.json({ success: false, error: 'Failed to update record' }, { status: 500 });
 
     // Audit

@@ -3,13 +3,16 @@ import { addLR, LRData } from '@/lib/database';
 import { AdditionalBillSaveSchema } from '@/lib/validations/schemas';
 import { sanitizeLRData } from '@/lib/utils/sanitize';
 import { applyApiMiddleware } from '@/lib/middleware/apiMiddleware';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export async function POST(request: NextRequest) {
-  // Apply rate limiting and CSRF protection
   const middlewareResponse = await applyApiMiddleware(request);
   if (middlewareResponse) return middlewareResponse;
 
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const data = await request.json();
     
     console.log('[SAVE API] Received data:', JSON.stringify(data, null, 2));
@@ -70,7 +73,7 @@ export async function POST(request: NextRequest) {
     console.log('[SAVE API] Saving to DB with LR No:', lrData['LR No']);
     console.log('[SAVE API] Bill Number:', lrData['Bill Number']);
     
-    await addLR(lrData);
+    await addLR(lrData, ctx.companyId);
     
     console.log('[SAVE API] Successfully saved to database');
 

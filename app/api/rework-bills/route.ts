@@ -3,9 +3,13 @@ import { generateReworkBill } from '@/lib/excelGenerator';
 import { uploadFileToS3 } from '@/lib/s3Upload';
 import { addLR } from '@/lib/database';
 import { VEHICLE_AMOUNTS } from '@/lib/constants';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export async function POST(request: NextRequest) {
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const data = await request.json();
     
     // Validate required fields
@@ -50,7 +54,7 @@ export async function POST(request: NextRequest) {
       'status': 'Bill Done'
     };
     
-    await addLR(lrData);
+    await addLR(lrData, ctx.companyId);
 
     return NextResponse.json({
       success: true,

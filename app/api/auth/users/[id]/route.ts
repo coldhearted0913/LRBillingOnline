@@ -1,37 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireSessionCompany } from "@/lib/auth-company";
 
 export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    // Use role from session instead of DB query (already cached)
-    const userRole = (session.user as any)?.role;
-    const userId = (session.user as any)?.id;
-
-    // Only CEO can delete users
-    if (userRole !== "CEO") {
+    if (ctx.role !== "CEO") {
       return NextResponse.json(
         { error: "Forbidden. Only CEO can delete users." },
         { status: 403 }
       );
     }
 
-    // Check if trying to delete themselves
-    const userToDelete = await prisma.user.findUnique({
-      where: { id: params.id },
+    const userToDelete = await prisma.user.findFirst({
+      where: { id: params.id, companyId: ctx.companyId },
     });
 
     if (!userToDelete) {
@@ -41,7 +28,7 @@ export async function DELETE(
       );
     }
 
-    if (userToDelete.id === userId) {
+    if (userToDelete.id === ctx.userId) {
       return NextResponse.json(
         { error: "Cannot delete your own account" },
         { status: 400 }
@@ -71,21 +58,10 @@ export async function PATCH(
   { params }: { params: { id: string } }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    // Use role from session instead of DB query (already cached)
-    const userRole = (session.user as any)?.role;
-    const userId = (session.user as any)?.id;
-
-    // Only CEO can update user roles
-    if (userRole !== "CEO") {
+    if (ctx.role !== "CEO") {
       return NextResponse.json(
         { error: "Forbidden. Only CEO can update user roles." },
         { status: 403 }
@@ -94,7 +70,6 @@ export async function PATCH(
 
     const { role, phone } = await request.json();
 
-    // Validate role if provided
     if (role && !["WORKER", "MANAGER", "CEO"].includes(role)) {
       return NextResponse.json(
         { error: "Invalid role" },
@@ -102,17 +77,15 @@ export async function PATCH(
       );
     }
 
-    // Check if trying to change their own role
-    if (params.id === userId) {
+    if (params.id === ctx.userId) {
       return NextResponse.json(
         { error: "Cannot change your own role. At least one CEO must remain admin." },
         { status: 400 }
       );
     }
 
-    // Fetch target user to check if they are CEO
-    const targetUser = await prisma.user.findUnique({
-      where: { id: params.id },
+    const targetUser = await prisma.user.findFirst({
+      where: { id: params.id, companyId: ctx.companyId },
     });
 
     if (!targetUser) {

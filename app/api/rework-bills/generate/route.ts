@@ -3,9 +3,13 @@ import { generateReworkBill, generateMangeshInvoiceForRework } from '@/lib/excel
 import { uploadFileToS3 } from '@/lib/s3Upload';
 import { updateLR } from '@/lib/database';
 import { VEHICLE_AMOUNTS } from '@/lib/constants';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export async function POST(request: NextRequest) {
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const data = await request.json();
     const { submissionDate, billNo, entries } = data;
 
@@ -54,7 +58,7 @@ export async function POST(request: NextRequest) {
         await updateLR(lrNo, {
           status: 'Bill Done',
           'Bill Submission Date': submissionDate,
-        } as any);
+        } as any, ctx.companyId);
         console.log(`[REWORK-BILL-GENERATE] Updated LR ${lrNo} to Bill Done with submission date`);
       } catch (error) {
         console.error(`[REWORK-BILL-GENERATE] Error updating LR ${lrNo}:`, error);

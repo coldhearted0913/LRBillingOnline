@@ -3,18 +3,17 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { getAllLRs, updateLR } from '@/lib/database';
 import { generateLRFromMasterCopy } from '@/lib/excelGenerator';
+import { generateChintamaniLrPdf } from '@/lib/chintamaniLrPdf';
 import { uploadFileToS3 } from '@/lib/s3Upload';
+import { requireSessionCompany } from '@/lib/auth-company';
 import path from 'path';
 import fs from 'fs';
 import JSZip from 'jszip';
 
 export async function POST(request: NextRequest) {
   try {
-    // Check authentication
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
     const body = await request.json();
     const { lrNos } = body;
@@ -26,8 +25,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get all LRs
-    const allLRs = await getAllLRs();
+    const allLRs = await getAllLRs(ctx.companyId);
     
     // Filter selected LRs
     const selectedLRs = allLRs.filter(lr => lrNos.includes(lr['LR No']));
@@ -49,9 +47,16 @@ export async function POST(request: NextRequest) {
     // Generate LR files for each selected record and save as attachments
     const generatedFiles: Array<{ lrNo: string; filePath: string; fileName: string; url?: string }> = [];
 
+    const isChintamani = ctx.companyId === 'chintamani';
+    const fileMime = isChintamani
+      ? 'application/pdf'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
     for (const lrData of selectedLRs) {
       try {
-        const filePath = await generateLRFromMasterCopy(lrData, submissionDate);
+        const filePath = isChintamani
+          ? await generateChintamaniLrPdf(lrData, submissionDate)
+          : await generateLRFromMasterCopy(lrData, submissionDate);
         const fileName = path.basename(filePath);
         
         // Upload to S3 in a separate LR folder and save as attachment
@@ -70,7 +75,7 @@ export async function POST(request: NextRequest) {
           const attachment = {
             url: uploadResult.url,
             name: fileName,
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            type: fileMime
           };
           
           // Update or add attachment
@@ -81,7 +86,7 @@ export async function POST(request: NextRequest) {
             : [...existingAttachments, attachment];
           
           // Save attachment to LR record
-          await updateLR(lrData['LR No'], { attachments: updatedAttachments } as any);
+          await updateLR(lrData['LR No'], { attachments: updatedAttachments } as any, ctx.companyId);
           
           generatedFiles.push({
             lrNo: lrData['LR No'],
@@ -120,7 +125,7 @@ export async function POST(request: NextRequest) {
       
       return new NextResponse(fileBuffer, {
         headers: {
-          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'Content-Type': fileMime,
           'Content-Disposition': `attachment; filename="${file.fileName}"`,
         },
       });

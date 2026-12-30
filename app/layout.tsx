@@ -8,8 +8,8 @@ import ErrorBoundary from '@/components/ErrorBoundary'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'LR Billing Dashboard - Mangesh Transport',
-  description: 'Manage LR billing and invoices from any device',
+  title: 'LR Billing Dashboard - Mangesh & Chintamani Transport',
+  description: 'Manage LR billing, invoices, and vehicle tracking from any device',
 }
 
 export const viewport = {

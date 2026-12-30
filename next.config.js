@@ -41,7 +41,7 @@ const nextConfig = {
               "form-action 'self'",
               "frame-src 'none'",
               "object-src 'none'",
-              "upgrade-insecure-requests",
+              ...(isDev ? [] : ["upgrade-insecure-requests"]),
             ].join('; '),
           },
           {

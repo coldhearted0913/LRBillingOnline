@@ -1,19 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
 import { sanitizeText, sanitizePhone } from '@/lib/utils/sanitize';
 import { applyApiMiddleware } from '@/lib/middleware/apiMiddleware';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export const dynamic = 'force-dynamic';
 
-// GET: Fetch all drivers
-export async function GET(request: NextRequest) {
+// GET: Fetch all drivers (company-scoped)
+export async function GET() {
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const drivers = await prisma.driver.findMany({
-      orderBy: {
-        name: 'asc',
-      },
+      where: { companyId: ctx.companyId },
+      orderBy: { name: 'asc' },
     });
 
     return NextResponse.json(
@@ -29,20 +30,14 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST: Add new driver
+// POST: Add new driver (company-scoped)
 export async function POST(request: NextRequest) {
-  // Apply rate limiting and CSRF protection
   const middlewareResponse = await applyApiMiddleware(request);
   if (middlewareResponse) return middlewareResponse;
 
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
     let { name, phoneNumber } = await request.json();
 
@@ -53,13 +48,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Sanitize driver input
     name = sanitizeText(name);
     phoneNumber = sanitizePhone(phoneNumber);
 
-    // Check if driver already exists
     const existingDriver = await prisma.driver.findFirst({
       where: {
+        companyId: ctx.companyId,
         name: name.trim(),
         phoneNumber: phoneNumber.trim(),
       },
@@ -74,6 +68,7 @@ export async function POST(request: NextRequest) {
 
     const driver = await prisma.driver.create({
       data: {
+        companyId: ctx.companyId,
         name: name.trim(),
         phoneNumber: phoneNumber.trim(),
       },
@@ -92,20 +87,14 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// DELETE: Delete driver
+// DELETE: Delete driver (company-scoped)
 export async function DELETE(request: NextRequest) {
-  // Apply rate limiting and CSRF protection
   const middlewareResponse = await applyApiMiddleware(request);
   if (middlewareResponse) return middlewareResponse;
 
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
     const { searchParams } = new URL(request.url);
     const driverId = searchParams.get('driverId');
@@ -115,6 +104,13 @@ export async function DELETE(request: NextRequest) {
         { error: "Driver ID is required" },
         { status: 400 }
       );
+    }
+
+    const existing = await prisma.driver.findFirst({
+      where: { id: driverId, companyId: ctx.companyId },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Driver not found" }, { status: 404 });
     }
 
     await prisma.driver.delete({
@@ -133,4 +129,3 @@ export async function DELETE(request: NextRequest) {
     );
   }
 }
-

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import toast from 'react-hot-toast';
 import { ArrowLeft, FileText, Truck, Calendar, MapPin, Hash, Save, Check, Download } from 'lucide-react';
-import { VEHICLE_AMOUNTS, FROM_LOCATIONS, TO_LOCATIONS, ADDITIONAL_BILL_AMOUNTS, ADDITIONAL_BILL_FROM_LOCATIONS, ADDITIONAL_BILL_TO_LOCATIONS, LR_PREFIX } from '@/lib/constants';
+import { VEHICLE_AMOUNTS, FROM_LOCATIONS, TO_LOCATIONS, ADDITIONAL_BILL_AMOUNTS, ADDITIONAL_BILL_FROM_LOCATIONS, ADDITIONAL_BILL_TO_LOCATIONS, LR_PREFIX as DEFAULT_LR_PREFIX } from '@/lib/constants';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -27,6 +27,7 @@ interface AdditionalBillData {
 
 export default function AdditionalBillForm({ onBack, selectedLrs = [] }: AdditionalBillFormProps) {
   const session = useSession(); // Call hook at top level
+  const LR_PREFIX = (session.data?.user as any)?.lrPrefix || DEFAULT_LR_PREFIX;
   const [billNo, setBillNo] = useState('');
   const [submissionDate, setSubmissionDate] = useState('');
   const [showBillNoModal, setShowBillNoModal] = useState(true);
@@ -76,7 +77,7 @@ export default function AdditionalBillForm({ onBack, selectedLrs = [] }: Additio
       return;
     }
     
-    const fullBillNo = 'MT/25-26/' + tempBillNo;
+    const fullBillNo = LR_PREFIX + tempBillNo;
     setBillNo(fullBillNo);
     setShowBillNoModal(false);
     
@@ -543,7 +544,7 @@ export default function AdditionalBillForm({ onBack, selectedLrs = [] }: Additio
                 </Label>
                 <div className="flex">
                   <div className="px-3 py-2 bg-gray-100 border border-gray-300 rounded-l-md text-gray-600 font-mono">
-                    MT/25-26/
+                    {LR_PREFIX}
                   </div>
                   <Input
                     id="billNoInput"

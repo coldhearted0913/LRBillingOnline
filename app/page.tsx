@@ -45,6 +45,7 @@ import {
 import { computeProvisionCalculation } from '@/lib/utils/provisionCalculator';
 import { NormalizedVehicleType, LrFinancials, PreparedFinancialEntry } from '@/lib/types/dashboard';
 import { DEFAULT_PROFIT_RATES, ProfitRates } from '@/lib/types/profitRates';
+import { getCompanyConfig, getThemeClasses, isOrangeTheme } from '@/lib/company';
 
   // Format date strings to dd-mm-yyyy for display, accepting yyyy-mm-dd or dd-mm-yyyy/dd/mm/yyyy
   const formatDisplayDateEq = (input?: unknown): string => {
@@ -110,7 +111,8 @@ export default function Dashboard() {
   const [exporting, setExporting] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; lrNo: string } | null>(null);
-  const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set(['checkbox', 'lrNo', 'vehicleNo', 'lrDate', 'from', 'to', 'vehicleType', 'submitDate', 'status', 'remark', 'actions']));
+  const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set(['checkbox', 'lrNo', 'vehicleNo', 'lrDate', 'from', 'to', 'vehicleType', 'submitDate', 'advance', 'diesel', 'status', 'remark', 'actions']));
+  const [advanceDieselDrafts, setAdvanceDieselDrafts] = useState<Record<string, { advance?: string; diesel?: string }>>({});
   const [showColumnCustomizer, setShowColumnCustomizer] = useState(false);
   const [visibleWidgets, setVisibleWidgets] = useState<Set<string>>(new Set(['stats', 'charts', 'filters']));
   const [enableVirtualScrolling, setEnableVirtualScrolling] = useState(false);
@@ -181,8 +183,17 @@ export default function Dashboard() {
   const router = useRouter();
   const isCEO = ((session?.user as any)?.role === 'CEO');
   const isManager = ((session?.user as any)?.role === 'MANAGER');
+  const sessionUser = session?.user as any;
+  const company = getCompanyConfig(sessionUser?.companyId || sessionUser?.companyCode);
+  const companyLrPrefix = company.id === 'chintamani' ? company.lrPrefix : (sessionUser?.lrPrefix || company.lrPrefix);
+  const orange = isOrangeTheme(sessionUser);
+  const theme = getThemeClasses(orange);
   // React Query Client
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    document.title = `LR Billing Dashboard - ${company.name}`;
+  }, [company.name]);
 
   // CEO-only profit rate overrides for Statistics Card
   const { data: profitRatesResponse } = useQuery({
@@ -226,9 +237,9 @@ export default function Dashboard() {
     }
   }, []);
 
-  // Load visible columns from localStorage
+  // Load visible columns from localStorage (v2 includes advance & diesel by default)
   useEffect(() => {
-    const saved = localStorage.getItem('lr-visible-columns');
+    const saved = localStorage.getItem('lr-visible-columns-v2');
     if (saved) {
       try {
         const cols = JSON.parse(saved);
@@ -242,7 +253,7 @@ export default function Dashboard() {
   // Save visible columns to localStorage when changed
   useEffect(() => {
     if (visibleColumns.size > 0) {
-      localStorage.setItem('lr-visible-columns', JSON.stringify(Array.from(visibleColumns)));
+      localStorage.setItem('lr-visible-columns-v2', JSON.stringify(Array.from(visibleColumns)));
     }
   }, [visibleColumns]);
 
@@ -256,10 +267,50 @@ export default function Dashboard() {
     { id: 'to', label: 'TO' },
     { id: 'vehicleType', label: 'Vehicle Type' },
     { id: 'submitDate', label: 'Submit Date' },
+    { id: 'advance', label: 'Advance (₹)' },
+    { id: 'diesel', label: 'Diesel (₹)' },
     { id: 'status', label: 'Status', required: true },
     { id: 'remark', label: 'Remark' },
     { id: 'actions', label: 'Actions', required: true },
   ];
+
+  const saveInlineAdvanceDiesel = async (lrNo: string, field: 'advance' | 'diesel', rawValue: string) => {
+    const num = rawValue.trim() === '' ? 0 : Number(rawValue);
+    if (!Number.isFinite(num) || num < 0) {
+      toast.error(`${field === 'advance' ? 'Advance' : 'Diesel'} must be 0 or greater`);
+      return;
+    }
+    try {
+      const response = await fetch(`/api/lrs/${encodeURIComponent(lrNo)}/advance-diesel`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [field]: num }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        toast.error(data?.error || `Failed to save ${field}`);
+        return;
+      }
+      queryClient.setQueryData(['lrs'], (old: any) => {
+        if (!Array.isArray(old)) return old;
+        return old.map((item: any) =>
+          item['LR No'] === lrNo
+            ? { ...item, Advance: data.advance, Diesel: data.diesel }
+            : item
+        );
+      });
+      setAdvanceDieselDrafts(prev => {
+        const next = { ...prev };
+        if (next[lrNo]) {
+          delete next[lrNo][field];
+          if (Object.keys(next[lrNo]).length === 0) delete next[lrNo];
+        }
+        return next;
+      });
+    } catch {
+      toast.error(`Failed to update ${field}`);
+    }
+  };
 
   const toggleColumn = (columnId: string) => {
     if (columnDefinitions.find(c => c.id === columnId)?.required) {
@@ -411,6 +462,7 @@ export default function Dashboard() {
       // Determine file name based on content type
       const contentType = response.headers.get('content-type');
       const isZip = contentType?.includes('zip');
+      const isPdf = contentType?.includes('pdf');
       
       // Helper function to format LR number for filename (MT/25-26/1741 -> MT_25-26_1741)
       const formatLrNoForFileName = (lrNo: string): string => {
@@ -419,7 +471,7 @@ export default function Dashboard() {
       
       const fileName = isZip
         ? `LR_Print_${selectedLrs.size}_${new Date().toISOString().split('T')[0]}.zip`
-        : `${formatLrNoForFileName(Array.from(selectedLrs)[0])}.xlsx`;
+        : `${formatLrNoForFileName(Array.from(selectedLrs)[0])}.${isPdf ? 'pdf' : 'xlsx'}`;
       
       a.href = url;
       a.download = fileName;
@@ -1304,7 +1356,7 @@ export default function Dashboard() {
       // 1. Generate Rework Bills
       if (reworkLrs.length > 0) {
         try {
-          const fullReworkBillNo = reworkBillNo ? `MT/25-26/${reworkBillNo}` : `MT/25-26/REWORK-${Date.now()}`;
+          const fullReworkBillNo = reworkBillNo ? `${companyLrPrefix}${reworkBillNo}` : `${companyLrPrefix}REWORK-${Date.now()}`;
           const response = await fetch('/api/rework-bills/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1343,7 +1395,7 @@ export default function Dashboard() {
       // 2. Generate Additional Bills
       if (additionalLrs.length > 0) {
         try {
-          const fullAdditionalBillNo = additionalBillNo ? `MT/25-26/${additionalBillNo}` : `MT/25-26/ADD-${Date.now()}`;
+          const fullAdditionalBillNo = additionalBillNo ? `${companyLrPrefix}${additionalBillNo}` : `${companyLrPrefix}ADD-${Date.now()}`;
           const response = await fetch('/api/additional-bills/generate', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -1789,8 +1841,15 @@ export default function Dashboard() {
   // Main dashboard view
   return (
     <>
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-slate-50">
-      <div className="bg-gradient-to-r from-blue-600 to-blue-800 text-white py-4 md:py-6 shadow-lg">
+    <div className={`min-h-screen ${theme.pageBg}`}>
+      <div
+        className={`${theme.headerGradient} text-white py-4 md:py-6 shadow-lg`}
+        style={{
+          background: orange
+            ? 'linear-gradient(to right, #f97316, #ea580c, #b45309)'
+            : 'linear-gradient(to right, #2563eb, #1e40af)',
+        }}
+      >
         <div className="container mx-auto px-3 md:px-4">
           <div className="flex items-center justify-between gap-3 md:gap-6">
             {/* Left: Logo and Title */}
@@ -1799,17 +1858,30 @@ export default function Dashboard() {
                 <Truck className="w-5 h-5 sm:w-6 sm:h-6 md:w-8 md:h-8" />
               </div>
               <div className="min-w-0">
-                <h1 className="text-lg sm:text-xl md:text-3xl lg:text-4xl font-bold truncate">LR Billing Dashboard</h1>
-                <p className="text-blue-100 mt-0.5 sm:mt-1 text-[10px] sm:text-xs md:text-sm hidden sm:block">Mangesh Transport - Complete LR Management</p>
+                <h1 className="text-lg sm:text-xl md:text-3xl lg:text-4xl font-bold truncate">
+                  {orange ? company.name : 'LR Billing Dashboard'}
+                </h1>
+                <p className={`${theme.headerSubtext} mt-0.5 sm:mt-1 text-[10px] sm:text-xs md:text-sm hidden sm:block`}>
+                  {orange ? 'LR Billing Dashboard & Complete LR Management' : company.tagline}
+                </p>
               </div>
             </div>
             
             {/* Right: Action Buttons + User Profile */}
             <div className="flex flex-shrink-0 gap-2 items-center">
+              <Button
+                onClick={() => router.push('/vehicle-tracking')}
+                size="lg"
+                className={`${theme.headerSecondaryBtn} shadow font-semibold text-xs sm:text-sm md:text-base px-2 sm:px-3 md:px-4 active:scale-95 transition-transform duration-150`}
+              >
+                <Truck className="mr-1 sm:mr-2 h-4 w-4 md:h-5 md:w-5" />
+                <span className="hidden md:inline">Vehicle Tracking</span>
+                <span className="md:hidden">Vehicles</span>
+              </Button>
               <Button 
                 onClick={createNewLR} 
                 size="lg"
-                className="bg-white text-blue-600 hover:bg-blue-50 shadow-lg font-semibold text-xs sm:text-sm md:text-base px-2 sm:px-3 md:px-4 active:scale-95 transition-transform duration-150 hover:shadow-xl hover:scale-105"
+                className={`${theme.headerPrimaryBtn} shadow-lg font-semibold text-xs sm:text-sm md:text-base px-2 sm:px-3 md:px-4 active:scale-95 transition-transform duration-150 hover:shadow-xl hover:scale-105`}
               >
                 <Plus className="mr-1 sm:mr-2 h-4 w-4 md:h-5 md:w-5" />
                 <span className="hidden md:inline">Create New LR</span>
@@ -1834,10 +1906,13 @@ export default function Dashboard() {
       
       <div className="container mx-auto px-3 md:px-4 py-4 md:py-8">
         {/* Period Display */}
-        <div className="mb-4 md:mb-6 p-3 md:p-4 bg-blue-50 border border-blue-200 rounded-lg">
-          <p className="text-xs md:text-sm font-semibold text-blue-900">
-            📅 Viewing: {selectedMonth === 'All Months' ? 'All Months' : selectedMonth} {selectedYear === 'All Years' ? '' : selectedYear}
+        <div className={`mb-4 md:mb-6 p-3 md:p-4 border rounded-lg flex flex-wrap items-center justify-between gap-2 ${theme.periodBanner}`}>
+          <p className={`text-xs md:text-sm font-semibold ${theme.periodText}`}>
+            📅 Viewing: {selectedMonth === 'All Months' ? 'All Months' : selectedMonth} {selectedYear === 'All Years' ? '' : selectedYear} • {company.name}
           </p>
+          <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${theme.badgeSoft}`}>
+            Prefix: {companyLrPrefix}
+          </span>
         </div>
 
         {/* Dashboard Widget Toggle */}
@@ -2146,7 +2221,7 @@ export default function Dashboard() {
         <Card className="mb-6">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-blue-600" />
+              <BarChart3 className={`h-5 w-5 ${theme.iconColor}`} />
               <CardTitle>Filters & Search</CardTitle>
             </div>
           </CardHeader>
@@ -2405,7 +2480,7 @@ export default function Dashboard() {
                 <Badge variant="outline" className="text-xs sm:text-sm px-2 sm:px-3 py-1">
                   {selectedLrs.size} Selected
                 </Badge>
-                <Badge className="text-xs sm:text-sm px-2 sm:px-3 py-1 bg-blue-100 text-blue-800">
+                <Badge className={`text-xs sm:text-sm px-2 sm:px-3 py-1 ${theme.badgeSoft}`}>
                   Page {currentPage} of {totalPages || 1}
                 </Badge>
                 <Button
@@ -2575,6 +2650,16 @@ export default function Dashboard() {
                           <span className="sm:hidden">Submit</span>
                         </th>
                       )}
+                      {visibleColumns.has('advance') && (
+                        <th className="px-1 md:px-2 py-3 text-right text-[9px] md:text-xs font-medium text-amber-700 uppercase tracking-wider whitespace-nowrap">
+                          Advance (₹)
+                        </th>
+                      )}
+                      {visibleColumns.has('diesel') && (
+                        <th className="px-1 md:px-2 py-3 text-right text-[9px] md:text-xs font-medium text-purple-700 uppercase tracking-wider whitespace-nowrap">
+                          Diesel (₹)
+                        </th>
+                      )}
                       {visibleColumns.has('status') && (
                         <th className="px-1 md:px-4 py-3 text-left text-[9px] md:text-sm font-medium text-muted-foreground uppercase tracking-wider">Status</th>
                       )}
@@ -2633,7 +2718,7 @@ export default function Dashboard() {
                       </>
                     ) : memoizedFilteredLrs.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="px-0">
+                        <td colSpan={14} className="px-0">
                           <div className="px-4 py-8">
                             <EmptyState 
                               type={lrs.length === 0 ? 'no-data' : 'filtered'}
@@ -2651,7 +2736,7 @@ export default function Dashboard() {
                       paginatedLrs.map((lr: LRData, index: number) => (
                         <tr
                           key={lr['LR No']}
-                          className={`group hover:bg-blue-50/50 hover:shadow-sm transition-all duration-200 cursor-pointer ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}
+                          className={`group ${theme.rowHover} hover:shadow-sm transition-all duration-200 cursor-pointer ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}
                           onContextMenu={(e) => {
                             e.preventDefault();
                             setContextMenu({ x: e.clientX, y: e.clientY, lrNo: lr['LR No'] });
@@ -2762,6 +2847,70 @@ export default function Dashboard() {
                               ) : (
                                 <span className="text-gray-400 italic text-[8px]">-</span>
                               )}
+                            </td>
+                          )}
+                          {visibleColumns.has('advance') && (
+                            <td className="px-1 md:px-2 py-3" onClick={(e) => e.stopPropagation()}>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                aria-label={`Advance for ${lr['LR No']}`}
+                                value={
+                                  advanceDieselDrafts[lr['LR No']]?.advance !== undefined
+                                    ? advanceDieselDrafts[lr['LR No']].advance
+                                    : (lr['Advance'] ? String(lr['Advance']) : '')
+                                }
+                                placeholder="0"
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setAdvanceDieselDrafts(prev => ({
+                                    ...prev,
+                                    [lr['LR No']]: { ...prev[lr['LR No']], advance: val },
+                                  }));
+                                }}
+                                onBlur={(e) => {
+                                  if (advanceDieselDrafts[lr['LR No']]?.advance !== undefined) {
+                                    saveInlineAdvanceDiesel(lr['LR No'], 'advance', e.target.value);
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                                }}
+                                className="w-20 md:w-24 px-2 py-1.5 text-right text-[10px] md:text-xs font-medium text-amber-800 border border-amber-200 bg-amber-50/40 rounded focus:outline-none focus:ring-2 focus:ring-amber-400"
+                              />
+                            </td>
+                          )}
+                          {visibleColumns.has('diesel') && (
+                            <td className="px-1 md:px-2 py-3" onClick={(e) => e.stopPropagation()}>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                aria-label={`Diesel for ${lr['LR No']}`}
+                                value={
+                                  advanceDieselDrafts[lr['LR No']]?.diesel !== undefined
+                                    ? advanceDieselDrafts[lr['LR No']].diesel
+                                    : (lr['Diesel'] ? String(lr['Diesel']) : '')
+                                }
+                                placeholder="0"
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setAdvanceDieselDrafts(prev => ({
+                                    ...prev,
+                                    [lr['LR No']]: { ...prev[lr['LR No']], diesel: val },
+                                  }));
+                                }}
+                                onBlur={(e) => {
+                                  if (advanceDieselDrafts[lr['LR No']]?.diesel !== undefined) {
+                                    saveInlineAdvanceDiesel(lr['LR No'], 'diesel', e.target.value);
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                                }}
+                                className="w-20 md:w-24 px-2 py-1.5 text-right text-[10px] md:text-xs font-medium text-purple-800 border border-purple-200 bg-purple-50/40 rounded focus:outline-none focus:ring-2 focus:ring-purple-400"
+                              />
                             </td>
                           )}
                           {visibleColumns.has('status') && (
@@ -3236,7 +3385,7 @@ export default function Dashboard() {
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Will become: MT/25-26/{reworkBillNo || 'REWORK-XXX'}
+                  Will become: {companyLrPrefix}{reworkBillNo || 'REWORK-XXX'}
                 </p>
               </div>
             )}
@@ -3256,7 +3405,7 @@ export default function Dashboard() {
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 />
                 <p className="text-xs text-muted-foreground mt-1">
-                  Will become: MT/25-26/{additionalBillNo || 'ADD-XXX'}
+                  Will become: {companyLrPrefix}{additionalBillNo || 'ADD-XXX'}
                 </p>
               </div>
             )}
@@ -4119,6 +4268,14 @@ export default function Dashboard() {
               <span className="font-medium text-gray-900 text-right max-w-[65%] whitespace-pre-wrap break-words">
                 {detailLr?.remark || '-'}
               </span>
+            </div>
+            <div className="flex items-center justify-between text-xs sm:text-sm">
+              <span className="text-gray-600">Advance Given</span>
+              <span className="font-semibold text-amber-700">₹{Number(detailLr?.['Advance'] || 0).toLocaleString('en-IN')}</span>
+            </div>
+            <div className="flex items-center justify-between text-xs sm:text-sm">
+              <span className="text-gray-600">Diesel Given</span>
+              <span className="font-semibold text-purple-700">₹{Number(detailLr?.['Diesel'] || 0).toLocaleString('en-IN')}</span>
             </div>
             <div className="pt-2 no-print">
               <button

@@ -5,25 +5,30 @@ import { authOptions } from '@/lib/auth';
 // Ensure API is always dynamic and not statically cached
 export const dynamic = 'force-dynamic';
 import { getAllLRs, addLR, deleteMultipleLRs, getLRsByMonth, getLRByNumber } from '@/lib/database';
-import { LRSchema } from '@/lib/validations/schemas';
+import { LRSchema, ChintamaniLRSchema } from '@/lib/validations/schemas';
 import { applyApiMiddleware } from '@/lib/middleware/apiMiddleware';
 import { sanitizeLRData } from '@/lib/utils/sanitize';
+import { requireSessionCompany } from '@/lib/auth-company';
+import { saveLocationSuggestionsFromLR } from '@/lib/locationSuggestions';
 
-// GET /api/lrs - Get all LRs or filter by month
+// GET /api/lrs - Get all LRs or filter by month (company-scoped)
 export async function GET(request: NextRequest) {
   // Apply rate limiting and CSRF protection
   const middlewareResponse = await applyApiMiddleware(request);
   if (middlewareResponse) return middlewareResponse;
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const searchParams = request.nextUrl.searchParams;
     const year = searchParams.get('year');
     const month = searchParams.get('month');
     
     let lrs;
     if (year && month) {
-      lrs = await getLRsByMonth(parseInt(year), parseInt(month));
+      lrs = await getLRsByMonth(parseInt(year), parseInt(month), ctx.companyId);
     } else {
-      lrs = await getAllLRs();
+      lrs = await getAllLRs(ctx.companyId);
     }
     
     return NextResponse.json(
@@ -52,6 +57,9 @@ export async function POST(request: NextRequest) {
   if (middlewareResponse) return middlewareResponse;
 
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     let lrData = await request.json();
 
     // Sanitize user input to prevent XSS and injection attacks
@@ -81,10 +89,13 @@ export async function POST(request: NextRequest) {
       grrNo: lrData['GRR No'] || '',
       grrDate: lrData['GRR Date'] || '',
       remark: lrData['Remark'] || lrData['remark'] || '',
+      advance: lrData['Advance'] ?? 0,
+      diesel: lrData['Diesel'] ?? 0,
     };
     
-    // Validate with Zod schema
-    const validation = LRSchema.safeParse(mappedData);
+    // Validate with Zod schema (Chintamani allows free-text Vehicle Type)
+    const schema = ctx.companyId === 'chintamani' ? ChintamaniLRSchema : LRSchema;
+    const validation = schema.safeParse(mappedData);
     
     if (!validation.success) {
       const errors = validation.error.issues.map(err => ({
@@ -107,7 +118,7 @@ export async function POST(request: NextRequest) {
     // (edits must go through PUT /api/lrs/[lrNo]).
     const lrNo = lrData['LR No'];
     if (lrNo) {
-      const existing = await getLRByNumber(lrNo);
+      const existing = await getLRByNumber(lrNo, ctx.companyId);
       if (existing) {
         return NextResponse.json(
           { success: false, error: 'An LR with this number already exists' },
@@ -124,9 +135,12 @@ export async function POST(request: NextRequest) {
     delete (lrData as any)['Bill Number'];
     delete (lrData as any)['Bill Submission Date'];
 
-    const success = await addLR(lrData);
+    const success = await addLR(lrData, ctx.companyId);
     
     if (success) {
+      if (ctx.companyId === 'chintamani') {
+        await saveLocationSuggestionsFromLR(ctx.companyId, lrData);
+      }
       return NextResponse.json(
         { success: true, message: 'LR created successfully' },
         { headers: { 'Cache-Control': 'no-store' } }
@@ -173,10 +187,11 @@ export async function DELETE(request: NextRequest) {
   if (middlewareResponse) return middlewareResponse;
 
   try {
-    // Only CEO and MANAGER can delete LRs (defense-in-depth alongside middleware auth)
-    const session = await getServerSession(authOptions);
-    const userRole = (session?.user as any)?.role;
-    if (!session?.user || (userRole !== 'CEO' && userRole !== 'MANAGER')) {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
+    const userRole = ctx.role;
+    if (userRole !== 'CEO' && userRole !== 'MANAGER') {
       return NextResponse.json(
         { success: false, error: 'Forbidden. Only CEO and MANAGER can delete LRs.' },
         { status: 403 }
@@ -200,7 +215,7 @@ export async function DELETE(request: NextRequest) {
       );
     }
     
-    const success = await deleteMultipleLRs(lrNumbers);
+    const success = await deleteMultipleLRs(lrNumbers, ctx.email, ctx.companyId);
     
     if (success) {
       return NextResponse.json(

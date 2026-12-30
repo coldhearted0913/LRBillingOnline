@@ -1,22 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 /**
  * PUT /api/lrs/status
- * Update LR status
+ * Update LR status (company-scoped)
  */
 export async function PUT(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
-    // Only CEO and MANAGER can update status (role is added in auth callbacks)
-    const userRole = (session.user as { role?: string })?.role;
-    if (userRole !== 'CEO' && userRole !== 'MANAGER') {
+    if (ctx.role !== 'CEO' && ctx.role !== 'MANAGER') {
       return NextResponse.json(
         { error: 'Forbidden. Only CEO and MANAGER can update status.' },
         { status: 403 }
@@ -32,9 +27,10 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    // Check if LR exists
     const lr = await prisma.lR.findUnique({
-      where: { lrNo },
+      where: {
+        companyId_lrNo: { companyId: ctx.companyId, lrNo },
+      },
     });
 
     if (!lr) {
@@ -44,11 +40,10 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    // Allow status change even if payment exists (status is now editable)
-
-    // Update status
     await prisma.lR.update({
-      where: { lrNo },
+      where: {
+        companyId_lrNo: { companyId: ctx.companyId, lrNo },
+      },
       data: { status },
     });
 
@@ -64,4 +59,3 @@ export async function PUT(request: NextRequest) {
     );
   }
 }
-

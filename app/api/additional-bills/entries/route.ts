@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllLRs } from '@/lib/database';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 // Force dynamic rendering - this route uses request-specific data
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const { searchParams } = new URL(request.url);
     const billNo = searchParams.get('billNo');
 
@@ -16,8 +20,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Get all LRs and filter for additional entries with matching bill number
-    const allLRs = await getAllLRs();
+    const allLRs = await getAllLRs(ctx.companyId);
     console.log(`[Additional Bills] Total LRs: ${allLRs.length}, Searching for billNo: ${billNo}`);
     
     const additionalEntries = allLRs.filter(lr => 

@@ -200,7 +200,8 @@ export const LoginForm = ({ minimal = false }: LoginFormProps) => {
           {/* Footer */}
           <div className="px-6 sm:px-8 py-4 bg-gradient-to-b from-gray-50 to-white border-t border-gray-200/50">
             <p className="text-center text-xs text-gray-600">
-              <span className="font-semibold">Mangesh Transport</span> | LR Billing System v1.0
+              <span className="font-semibold text-blue-700">Mangesh</span> &amp;{' '}
+              <span className="font-semibold text-orange-600">Chintamani Transport</span> | LR Billing System
             </p>
           </div>
         </div>

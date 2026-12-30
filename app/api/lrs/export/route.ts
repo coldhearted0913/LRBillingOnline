@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { getAllLRs, getLRByNumber } from '@/lib/database';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export async function POST(request: NextRequest) {
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const { selectedLrNos, filters, exportType } = await request.json();
     
     let lrsToExport: any[] = [];
@@ -11,14 +15,14 @@ export async function POST(request: NextRequest) {
     if (exportType === 'selected' && selectedLrNos && selectedLrNos.length > 0) {
       // Export only selected LR numbers
       for (const lrNo of selectedLrNos) {
-        const lr = await getLRByNumber(lrNo);
+        const lr = await getLRByNumber(lrNo, ctx.companyId);
         if (lr) {
           lrsToExport.push(lr);
         }
       }
     } else {
       // Export filtered records based on filters
-      const allLRs = await getAllLRs();
+      const allLRs = await getAllLRs(ctx.companyId);
       
       let filtered = allLRs;
       
@@ -98,8 +102,12 @@ export async function POST(request: NextRequest) {
       { header: 'LR DATE', key: 'lrDate', width: 15 },
       { header: 'VEHICLE NO', key: 'vehicleNumber', width: 18 },
       { header: 'VEHICLE TYPE', key: 'vehicleType', width: 15 },
+      { header: 'DRIVER', key: 'driverName', width: 18 },
       { header: 'FROM', key: 'fromLocation', width: 20 },
       { header: 'TO', key: 'toLocation', width: 30 },
+      { header: 'ADVANCE (₹)', key: 'advance', width: 14 },
+      { header: 'DIESEL (₹)', key: 'diesel', width: 14 },
+      { header: 'STATUS', key: 'status', width: 16 },
     ];
     
     // Style header row
@@ -140,8 +148,12 @@ export async function POST(request: NextRequest) {
         lrDate: lr['LR Date'] || '',
         vehicleNumber: lr['Vehicle Number'] || '',
         vehicleType: lr['Vehicle Type'] || '',
+        driverName: lr['Driver Name'] || '',
         fromLocation: lr['FROM'] || '',
         toLocation: getToValue(lr['Consignee'] || ''),
+        advance: Number(lr['Advance'] || 0),
+        diesel: Number(lr['Diesel'] || 0),
+        status: lr.status || 'LR Done',
       });
     });
     

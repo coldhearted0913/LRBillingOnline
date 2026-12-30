@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireSessionCompany } from "@/lib/auth-company";
 
 export const dynamic = 'force-dynamic';
 
-// GET: Fetch all descriptions
-export async function GET(request: NextRequest) {
+// GET: Fetch all descriptions (company-scoped)
+export async function GET() {
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const descriptions = await prisma.goodsDescription.findMany({
-      orderBy: {
-        description: 'asc',
-      },
+      where: { companyId: ctx.companyId },
+      orderBy: { description: 'asc' },
     });
 
     return NextResponse.json(
@@ -27,17 +28,11 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST: Add new description
+// POST: Add new description (company-scoped)
 export async function POST(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
     const { description } = await request.json();
 
@@ -48,10 +43,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if description already exists
+    const clean = description.trim();
     const existingDescription = await prisma.goodsDescription.findUnique({
       where: {
-        description: description.trim(),
+        companyId_description: {
+          companyId: ctx.companyId,
+          description: clean,
+        },
       },
     });
 
@@ -64,7 +62,8 @@ export async function POST(request: NextRequest) {
 
     const newDescription = await prisma.goodsDescription.create({
       data: {
-        description: description.trim(),
+        companyId: ctx.companyId,
+        description: clean,
       },
     });
 
@@ -81,17 +80,11 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// DELETE: Remove description
+// DELETE: Remove description (company-scoped)
 export async function DELETE(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
     const { searchParams } = new URL(request.url);
     const description = searchParams.get('description');
@@ -105,7 +98,10 @@ export async function DELETE(request: NextRequest) {
 
     const deletedDescription = await prisma.goodsDescription.delete({
       where: {
-        description: description,
+        companyId_description: {
+          companyId: ctx.companyId,
+          description,
+        },
       },
     });
 

@@ -2,9 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { generateAdditionalBill, generateMangeshInvoiceForAdditional } from '@/lib/excelGenerator';
 import { uploadFileToS3 } from '@/lib/s3Upload';
 import { updateLR } from '@/lib/database';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export async function POST(request: NextRequest) {
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const data = await request.json();
     console.log('[ADDITIONAL-BILL-GENERATE] Received data:', data);
     
@@ -56,7 +60,7 @@ export async function POST(request: NextRequest) {
         await updateLR(lrNo, {
           status: 'Bill Done',
           'Bill Submission Date': submissionDate,
-        } as any);
+        } as any, ctx.companyId);
         console.log(`[ADDITIONAL-BILL-GENERATE] Updated LR ${lrNo} to Bill Done with submission date`);
       } catch (error) {
         console.error(`[ADDITIONAL-BILL-GENERATE] Failed to update LR ${lrNo}:`, error);

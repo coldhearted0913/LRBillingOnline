@@ -1,17 +1,17 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { NextResponse } from 'next/server';
 import { getAllLRs } from '@/lib/database';
+import { requireSessionCompany } from '@/lib/auth-company';
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
-    const session = await getServerSession(authOptions as any);
-    const s: any = session;
-    if (!s || s?.user?.role !== 'CEO') {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
+    if (ctx.role !== 'CEO') {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    const lrs = await getAllLRs();
+    const lrs = await getAllLRs(ctx.companyId);
     const issues: Array<{ lrNo: string; field: string; message: string }> = [];
 
     const dateRegex = /^\d{2}-\d{2}-\d{4}$/; // DD-MM-YYYY
@@ -26,5 +26,3 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: e.message || 'Failed' }, { status: 500 });
   }
 }
-
-

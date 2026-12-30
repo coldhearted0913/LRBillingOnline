@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
-// LR Form Validation Schema
-export const LRSchema = z.object({
+const BaseLRSchema = z.object({
   lrNo: z.string()
     .min(3, 'LR Number must be at least 3 characters')
     .max(50, 'LR Number must be less than 50 characters')
@@ -59,7 +58,11 @@ export const LRSchema = z.object({
   grrNo: z.string().optional().or(z.literal('')),
   grrDate: z.string().optional().or(z.literal('')),
   remark: z.string().optional().or(z.literal('')),
-}).refine(data => {
+  advance: z.union([z.number().nonnegative(), z.string().transform((v) => (v === '' ? 0 : Number(v)))]).optional(),
+  diesel: z.union([z.number().nonnegative(), z.string().transform((v) => (v === '' ? 0 : Number(v)))]).optional(),
+});
+
+const consignorConsigneeRefine = (data: { consignor?: string; consignee?: string }) => {
   // Custom validation: Consignor and Consignee cannot be exactly the same
   if (data.consignor && data.consignee) {
     const consignorNormalized = data.consignor.toLowerCase().trim();
@@ -74,9 +77,20 @@ export const LRSchema = z.object({
     return !isSame;
   }
   return true;
-}, {
+};
+
+// LR Form Validation Schema (Mangesh: strict PICKUP/TRUCK/TOROUS)
+export const LRSchema = BaseLRSchema.refine(consignorConsigneeRefine, {
   message: 'Consignor and Consignee cannot be the same',
-  path: ['consignee'], // Error will appear on consignee field
+  path: ['consignee'],
+});
+
+// Chintamani LR Validation Schema: allows free-text Vehicle Type
+export const ChintamaniLRSchema = BaseLRSchema.extend({
+  vehicleType: z.string().trim().min(1, 'Vehicle Type is required').max(50, 'Vehicle Type must be less than 50 characters'),
+}).refine(consignorConsigneeRefine, {
+  message: 'Consignor and Consignee cannot be the same',
+  path: ['consignee'],
 });
 
 // Login Validation Schema

@@ -127,9 +127,9 @@ async function main() {
 
   for (const lr of sampleLRs) {
     await prisma.lR.upsert({
-      where: { lrNo: lr.lrNo },
+      where: { companyId_lrNo: { companyId: 'mangesh', lrNo: lr.lrNo } },
       update: {},
-      create: lr,
+      create: { companyId: 'mangesh', ...lr },
     });
   }
 

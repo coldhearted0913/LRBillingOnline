@@ -2,6 +2,7 @@ import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { prisma } from "./prisma";
 import bcrypt from "bcryptjs";
+import { getCompanyConfig, DEFAULT_COMPANY_ID } from "./company";
 
 export const authOptions: NextAuthOptions = {
   pages: {
@@ -49,12 +50,14 @@ export const authOptions: NextAuthOptions = {
           const formattedPhone = formatPhoneForSearch(input);
           user = await prisma.user.findFirst({
             where: { phone: formattedPhone },
+            include: { company: true },
           });
         } else {
           // Login with email (default behavior)
           const normalizedEmail = input.toLowerCase();
           user = await prisma.user.findUnique({
             where: { email: normalizedEmail },
+            include: { company: true },
           });
         }
 
@@ -83,11 +86,18 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Your account has been deactivated");
         }
 
+        const companyConfig = getCompanyConfig(user.company?.id || user.companyId || DEFAULT_COMPANY_ID);
+
         return {
           id: user.id,
           email: user.email,
           name: user.name,
           role: user.role,
+          companyId: user.companyId || companyConfig.id,
+          companyCode: user.company?.code || companyConfig.code,
+          companyName: user.company?.name || companyConfig.name,
+          companyTheme: user.company?.themeColor || companyConfig.theme,
+          lrPrefix: user.company?.lrPrefix || companyConfig.lrPrefix,
         };
       },
     }),
@@ -99,6 +109,11 @@ export const authOptions: NextAuthOptions = {
         token.role = (user as any).role;
         token.email = user.email;
         token.name = user.name;
+        token.companyId = (user as any).companyId || DEFAULT_COMPANY_ID;
+        token.companyCode = (user as any).companyCode || "MANGESH";
+        token.companyName = (user as any).companyName || "Mangesh Transport";
+        token.companyTheme = (user as any).companyTheme || "blue";
+        token.lrPrefix = (user as any).lrPrefix || "MT/25-26/";
         token.isActive = true;
         token.lastChecked = Date.now();
       }
@@ -108,6 +123,7 @@ export const authOptions: NextAuthOptions = {
         try {
           const dbUser = await prisma.user.findUnique({
             where: { id: token.id as string },
+            include: { company: true },
           });
           
           if (!dbUser || !dbUser.isActive) {
@@ -119,7 +135,13 @@ export const authOptions: NextAuthOptions = {
             return token;
           }
           
+          const companyConfig = getCompanyConfig(dbUser.company?.id || dbUser.companyId || DEFAULT_COMPANY_ID);
           token.role = dbUser.role;
+          token.companyId = dbUser.companyId || companyConfig.id;
+          token.companyCode = dbUser.company?.code || companyConfig.code;
+          token.companyName = dbUser.company?.name || companyConfig.name;
+          token.companyTheme = dbUser.company?.themeColor || companyConfig.theme;
+          token.lrPrefix = dbUser.company?.lrPrefix || companyConfig.lrPrefix;
           token.isActive = dbUser.isActive;
           token.lastChecked = Date.now();
         } catch (error) {
@@ -136,10 +158,16 @@ export const authOptions: NextAuthOptions = {
       try {
         if (session.user && token.id) {
           // Use cached data from token instead of DB query
+          const companyConfig = getCompanyConfig((token.companyId as string) || DEFAULT_COMPANY_ID);
           (session.user as any).id = token.id as string;
           (session.user as any).role = token.role;
           (session.user as any).name = token.name;
           (session.user as any).email = token.email;
+          (session.user as any).companyId = (token.companyId as string) || companyConfig.id;
+          (session.user as any).companyCode = (token.companyCode as string) || companyConfig.code;
+          (session.user as any).companyName = (token.companyName as string) || companyConfig.name;
+          (session.user as any).companyTheme = (token.companyTheme as string) || companyConfig.theme;
+          (session.user as any).lrPrefix = (token.lrPrefix as string) || companyConfig.lrPrefix;
         }
       } catch (error) {
         console.error('Session callback error:', error);

@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { applyApiMiddleware } from '@/lib/middleware/apiMiddleware';
 import { logAudit } from '@/lib/audit';
+import { requireSessionCompany } from '@/lib/auth-company';
 import {
   DEFAULT_PROFIT_RATES,
   normalizeProfitRates,
@@ -17,12 +18,9 @@ export const dynamic = 'force-dynamic';
 const CONFIG_ID = 'default';
 
 async function requireCeo() {
-  const session = await getServerSession(authOptions);
-  if (!session?.user?.email) {
-    return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
-  }
-  const role = (session.user as { role?: string }).role;
-  if (role !== 'CEO') {
+  const { ctx, error } = await requireSessionCompany();
+  if (error) return { error };
+  if (ctx.role !== 'CEO') {
     return {
       error: NextResponse.json(
         { error: 'Forbidden. Only CEO can manage profit rates.' },
@@ -30,16 +28,16 @@ async function requireCeo() {
       ),
     };
   }
-  return { session };
+  return { ctx };
 }
 
-async function loadRates(): Promise<{
+async function loadRates(companyId: string): Promise<{
   rates: ProfitRates;
   updatedAt: string | null;
   updatedBy: string | null;
   isCustom: boolean;
 }> {
-  const row = await prisma.profitRateConfig.findUnique({ where: { id: CONFIG_ID } });
+  const row = await prisma.profitRateConfig.findUnique({ where: { id: companyId } });
   if (!row) {
     return {
       rates: DEFAULT_PROFIT_RATES,
@@ -75,7 +73,7 @@ export async function GET() {
     const auth = await requireCeo();
     if ('error' in auth && auth.error) return auth.error;
 
-    const data = await loadRates();
+    const data = await loadRates(auth.ctx!.companyId);
     return NextResponse.json({
       success: true,
       ...data,
@@ -95,7 +93,7 @@ export async function PUT(request: NextRequest) {
   try {
     const auth = await requireCeo();
     if ('error' in auth && auth.error) return auth.error;
-    const session = auth.session!;
+    const ctx = auth.ctx!;
 
     const body = await request.json().catch(() => ({}));
     const {
@@ -148,7 +146,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const previous = await loadRates();
+    const previous = await loadRates(ctx.companyId);
     const nextRates = resetToDefaults
       ? DEFAULT_PROFIT_RATES
       : normalizeProfitRates(ratesInput);
@@ -163,19 +161,13 @@ export async function PUT(request: NextRequest) {
       }
     }
 
-    const userId =
-      (session.user as { id?: string }).id ||
-      (await prisma.user.findUnique({
-        where: { email: session.user!.email! },
-        select: { id: true },
-      }))?.id;
-
-    const updatedBy = session.user!.email || 'CEO';
+    const userId = ctx.userId;
+    const updatedBy = ctx.email || 'CEO';
 
     const saved = await prisma.profitRateConfig.upsert({
-      where: { id: CONFIG_ID },
+      where: { id: ctx.companyId },
       create: {
-        id: CONFIG_ID,
+        id: ctx.companyId,
         ratesJson: JSON.stringify(nextRates),
         updatedBy,
       },
@@ -190,7 +182,7 @@ export async function PUT(request: NextRequest) {
         userId,
         action: resetToDefaults ? 'RESET_PROFIT_RATES' : 'UPDATE_PROFIT_RATES',
         resource: 'ProfitRateConfig',
-        resourceId: CONFIG_ID,
+        resourceId: ctx.companyId,
         oldValue: previous.rates,
         newValue: nextRates,
         ipAddress: request.headers.get('x-forwarded-for') || request.headers.get('x-real-ip'),

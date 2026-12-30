@@ -1,35 +1,23 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireSessionCompany } from "@/lib/auth-company";
 
-// Force dynamic rendering - this route uses session and headers
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    // Use role from session instead of DB query (already cached)
-    const userRole = (session.user as any)?.role;
-
-    // Only CEO can view all users
-    if (userRole !== "CEO") {
+    if (ctx.role !== "CEO") {
       return NextResponse.json(
         { error: "Forbidden. Only CEO can view users." },
         { status: 403 }
       );
     }
 
-    // Fetch all users (excluding passwords)
     const users = await prisma.user.findMany({
+      where: { companyId: ctx.companyId },
       select: {
         id: true,
         email: true,
@@ -40,10 +28,7 @@ export async function GET(request: NextRequest) {
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json(
-      { users },
-      { status: 200 }
-    );
+    return NextResponse.json({ users }, { status: 200 });
   } catch (error: any) {
     console.error("Error fetching users:", error);
     return NextResponse.json(

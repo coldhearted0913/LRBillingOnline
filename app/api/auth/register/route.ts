@@ -6,17 +6,17 @@ import { authOptions } from "@/lib/auth";
 import { CreateUserSchema } from '@/lib/validations/schemas';
 import { sanitizeText, sanitizeEmail, sanitizePhone } from '@/lib/utils/sanitize';
 import { applyApiMiddleware } from '@/lib/middleware/apiMiddleware';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export async function POST(request: NextRequest) {
-  // Apply rate limiting and CSRF protection
   const middlewareResponse = await applyApiMiddleware(request);
   if (middlewareResponse) return middlewareResponse;
 
   try {
-    const session = await getServerSession(authOptions);
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
 
-    // Only CEOs can create users
-    if (!session || (session.user as any)?.role !== "CEO") {
+    if (ctx.role !== "CEO") {
       return NextResponse.json(
         { error: "Unauthorized. Only CEO can create users." },
         { status: 403 }
@@ -71,6 +71,7 @@ export async function POST(request: NextRequest) {
     // Create user
     const user = await prisma.user.create({
       data: {
+        companyId: ctx.companyId,
         email: normalizedEmail,
         password: hashedPassword,
         name: name || normalizedEmail.split("@")[0],

@@ -1,4 +1,5 @@
 import { prisma } from './prisma';
+import { DEFAULT_COMPANY_ID } from './company';
 
 export interface LRData {
   "FROM": string;
@@ -24,6 +25,8 @@ export interface LRData {
   "Quantity": string;
   status?: string;
   remark?: string;
+  "Advance"?: number;
+  "Diesel"?: number;
   created_at?: string;
   updated_at?: string;
   // Bill-specific fields
@@ -36,9 +39,16 @@ export interface LRData {
   "Payment Date"?: string;
 }
 
-// Convert Prisma LR to LRData format
-const toPrismaFormat = (lrData: LRData) => {
+const parseNonNegativeAmount = (value: unknown): number => {
+  if (value === null || value === undefined || value === '') return 0;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+};
+
+// Convert LRData to Prisma format
+const toPrismaFormat = (lrData: LRData, companyId: string = DEFAULT_COMPANY_ID) => {
   return {
+    companyId,
     lrNo: lrData["LR No"],
     lrDate: lrData["LR Date"],
     vehicleType: lrData["Vehicle Type"],
@@ -62,6 +72,8 @@ const toPrismaFormat = (lrData: LRData) => {
     grrDate: lrData["GRR Date"] || null,
     status: lrData["status"] || "LR Done",
     remark: lrData["remark"] || null,
+    advance: parseNonNegativeAmount(lrData["Advance"] ?? (lrData as any).advance),
+    diesel: parseNonNegativeAmount(lrData["Diesel"] ?? (lrData as any).diesel),
     // Bill-specific fields
     billSubmissionDate: lrData["Bill Submission Date"] || null,
     billNumber: lrData["Bill Number"] || null,
@@ -97,10 +109,11 @@ const fromPrismaFormat = (prismaLr: any): LRData => {
     "GRR Date": prismaLr.grrDate || "",
     "status": prismaLr.status || "LR Done",
     remark: prismaLr.remark || "",
-    created_at: prismaLr.createdAt?.toISOString(),
-    updated_at: prismaLr.updatedAt?.toISOString(),
-    "Payment Date": undefined, // Will be set by caller if payments exist
-    // Bill-specific fields
+    "Advance": typeof prismaLr.advance === 'number' ? prismaLr.advance : 0,
+    "Diesel": typeof prismaLr.diesel === 'number' ? prismaLr.diesel : 0,
+    created_at: prismaLr.createdAt?.toISOString?.() || prismaLr.createdAt,
+    updated_at: prismaLr.updatedAt?.toISOString?.() || prismaLr.updatedAt,
+    "Payment Date": undefined,
     "Bill Submission Date": prismaLr.billSubmissionDate || "",
     "Bill Number": prismaLr.billNumber || "",
     "Delivery Locations": prismaLr.deliveryLocations ? JSON.parse(prismaLr.deliveryLocations) : [],
@@ -109,53 +122,56 @@ const fromPrismaFormat = (prismaLr: any): LRData => {
   };
 };
 
-// Get all LRs (optimized with select to reduce data transfer)
-export const getAllLRs = async (): Promise<LRData[]> => {
+// Get all LRs scoped to a company
+export const getAllLRs = async (companyId: string = DEFAULT_COMPANY_ID): Promise<LRData[]> => {
   try {
-    // Primary path: select including attachments
     const lrs = await prisma.lR.findMany({
+      where: { companyId },
       orderBy: { createdAt: 'desc' },
     });
     return lrs.map(lr => fromPrismaFormat(lr));
   } catch (error) {
-    console.warn('[getAllLRs] attachments column not available yet; falling back without it. Error:', (error as any)?.message);
+    console.warn('[getAllLRs] fallback query without attachments. Error:', (error as any)?.message);
     try {
       const lrs = await prisma.lR.findMany({
+        where: { companyId },
         orderBy: { createdAt: 'desc' },
         select: {
-        id: true,
-        lrNo: true,
-        lrDate: true,
-        vehicleType: true,
-        vehicleNumber: true,
-        driverName: true,
-        driverNumber: true,
-        fromLocation: true,
-        toLocation: true,
-        consignor: true,
-        consignee: true,
-        loadedWeight: true,
-        emptyWeight: true,
-        descriptionOfGoods: true,
-        quantity: true,
-        koelGateEntryNo: true,
-        koelGateEntryDate: true,
-        weightslipNo: true,
-        totalNoOfInvoices: true,
-        invoiceNo: true,
-        grrNo: true,
-        grrDate: true,
-        status: true,
-        remark: true,
-        billSubmissionDate: true,
-        billNumber: true,
-        deliveryLocations: true,
-        amount: true,
-        createdAt: true,
-        updatedAt: true,
+          id: true,
+          companyId: true,
+          lrNo: true,
+          lrDate: true,
+          vehicleType: true,
+          vehicleNumber: true,
+          driverName: true,
+          driverNumber: true,
+          fromLocation: true,
+          toLocation: true,
+          consignor: true,
+          consignee: true,
+          loadedWeight: true,
+          emptyWeight: true,
+          descriptionOfGoods: true,
+          quantity: true,
+          koelGateEntryNo: true,
+          koelGateEntryDate: true,
+          weightslipNo: true,
+          totalNoOfInvoices: true,
+          invoiceNo: true,
+          grrNo: true,
+          grrDate: true,
+          status: true,
+          remark: true,
+          advance: true,
+          diesel: true,
+          billSubmissionDate: true,
+          billNumber: true,
+          deliveryLocations: true,
+          amount: true,
+          createdAt: true,
+          updatedAt: true,
         },
       });
-      // Map and set attachments empty to keep UI stable
       return lrs.map(p => ({ ...fromPrismaFormat(p), attachments: [] }));
     } catch (e) {
       console.error('Error getting all LRs (fallback):', e);
@@ -164,11 +180,13 @@ export const getAllLRs = async (): Promise<LRData[]> => {
   }
 };
 
-// Get LR by number
-export const getLRByNumber = async (lrNo: string): Promise<LRData | null> => {
+// Get LR by number within a company
+export const getLRByNumber = async (lrNo: string, companyId: string = DEFAULT_COMPANY_ID): Promise<LRData | null> => {
   try {
     const lr = await prisma.lR.findUnique({
-      where: { lrNo },
+      where: {
+        companyId_lrNo: { companyId, lrNo },
+      },
     });
     return lr ? fromPrismaFormat(lr) : null;
   } catch (error) {
@@ -177,13 +195,14 @@ export const getLRByNumber = async (lrNo: string): Promise<LRData | null> => {
   }
 };
 
-// Add new LR (or update if exists)
-export const addLR = async (lrData: LRData): Promise<boolean> => {
+// Add new LR (or update if exists within company)
+export const addLR = async (lrData: LRData, companyId: string = DEFAULT_COMPANY_ID): Promise<boolean> => {
   try {
-    // Prevent creating/updating a new LR using an LR No that belongs to a cancelled LR
     if (lrData['LR No']) {
       const existing = await prisma.lR.findUnique({
-        where: { lrNo: lrData['LR No'] },
+        where: {
+          companyId_lrNo: { companyId, lrNo: lrData['LR No'] },
+        },
       });
 
       if (existing && typeof existing.status === 'string' && existing.status.toLowerCase() === 'cancelled') {
@@ -192,13 +211,15 @@ export const addLR = async (lrData: LRData): Promise<boolean> => {
       }
     }
 
-    // Use upsert to update if exists, create if not
+    const formatted = toPrismaFormat(lrData, companyId);
     await prisma.lR.upsert({
-      where: { lrNo: lrData['LR No'] },
-      update: toPrismaFormat(lrData),
-      create: toPrismaFormat(lrData),
+      where: {
+        companyId_lrNo: { companyId, lrNo: lrData['LR No'] },
+      },
+      update: formatted,
+      create: formatted,
     });
-    console.log('LR saved successfully:', lrData['LR No']);
+    console.log('LR saved successfully:', lrData['LR No'], 'company:', companyId);
     return true;
   } catch (error) {
     console.error('Error adding LR:', error);
@@ -206,13 +227,15 @@ export const addLR = async (lrData: LRData): Promise<boolean> => {
   }
 };
 
-// Update LR
-export const updateLR = async (lrNo: string, lrData: Partial<LRData>): Promise<boolean> => {
+// Update LR within a company
+export const updateLR = async (
+  lrNo: string,
+  lrData: Partial<LRData>,
+  companyId: string = DEFAULT_COMPANY_ID
+): Promise<boolean> => {
   try {
-    // Only update fields that are actually provided (not undefined)
     const updateData: any = {};
-    
-    // Map only the provided fields
+
     if (lrData["LR No"] !== undefined) updateData.lrNo = lrData["LR No"];
     if (lrData["LR Date"] !== undefined) updateData.lrDate = lrData["LR Date"];
     if (lrData["Vehicle Type"] !== undefined) updateData.vehicleType = lrData["Vehicle Type"];
@@ -236,17 +259,25 @@ export const updateLR = async (lrNo: string, lrData: Partial<LRData>): Promise<b
     if (lrData["GRR Date"] !== undefined) updateData.grrDate = lrData["GRR Date"] || null;
     if (lrData["status"] !== undefined) updateData.status = lrData["status"] || "LR Done";
     if (lrData["remark"] !== undefined) updateData.remark = lrData["remark"] || null;
+    if (lrData["Advance"] !== undefined || (lrData as any).advance !== undefined) {
+      updateData.advance = parseNonNegativeAmount(lrData["Advance"] ?? (lrData as any).advance);
+    }
+    if (lrData["Diesel"] !== undefined || (lrData as any).diesel !== undefined) {
+      updateData.diesel = parseNonNegativeAmount(lrData["Diesel"] ?? (lrData as any).diesel);
+    }
     if (lrData["Bill Submission Date"] !== undefined) updateData.billSubmissionDate = lrData["Bill Submission Date"] || null;
     if (lrData["Bill Number"] !== undefined) updateData.billNumber = lrData["Bill Number"] || null;
     if (lrData["Delivery Locations"] !== undefined) updateData.deliveryLocations = lrData["Delivery Locations"] ? JSON.stringify(lrData["Delivery Locations"]) : null;
     if (lrData["Amount"] !== undefined) updateData.amount = lrData["Amount"] || null;
     if (lrData.attachments !== undefined) updateData.attachments = lrData.attachments ? JSON.stringify(lrData.attachments) : null;
-    
+
     await prisma.lR.update({
-      where: { lrNo },
+      where: {
+        companyId_lrNo: { companyId, lrNo },
+      },
       data: updateData,
     });
-    console.log('LR updated successfully:', lrNo);
+    console.log('LR updated successfully:', lrNo, 'company:', companyId);
     return true;
   } catch (error) {
     console.error('Error updating LR:', error);
@@ -254,22 +285,27 @@ export const updateLR = async (lrNo: string, lrData: Partial<LRData>): Promise<b
   }
 };
 
-// Delete LR (with archive backup)
-export const deleteLR = async (lrNo: string, deletedBy?: string): Promise<boolean> => {
+// Delete LR (with archive backup) within a company
+export const deleteLR = async (
+  lrNo: string,
+  deletedBy?: string,
+  companyId: string = DEFAULT_COMPANY_ID
+): Promise<boolean> => {
   try {
-    // 1. Get the LR to archive
     const lr = await prisma.lR.findUnique({
-      where: { lrNo },
+      where: {
+        companyId_lrNo: { companyId, lrNo },
+      },
     });
-    
+
     if (!lr) {
-      console.error('LR not found:', lrNo);
+      console.error('LR not found:', lrNo, 'company:', companyId);
       return false;
     }
-    
-    // 2. Create archive copy
+
     await prisma.archiveLR.create({
       data: {
+        companyId: lr.companyId,
         lrNo: lr.lrNo,
         lrDate: lr.lrDate,
         vehicleType: lr.vehicleType,
@@ -293,6 +329,8 @@ export const deleteLR = async (lrNo: string, deletedBy?: string): Promise<boolea
         grrDate: lr.grrDate,
         status: lr.status,
         remark: lr.remark,
+        advance: lr.advance ?? 0,
+        diesel: lr.diesel ?? 0,
         billSubmissionDate: lr.billSubmissionDate,
         billNumber: lr.billNumber,
         deliveryLocations: lr.deliveryLocations,
@@ -302,13 +340,14 @@ export const deleteLR = async (lrNo: string, deletedBy?: string): Promise<boolea
         deletedBy,
       },
     });
-    
-    // 3. Delete from main table
+
     await prisma.lR.delete({
-      where: { lrNo },
+      where: {
+        companyId_lrNo: { companyId, lrNo },
+      },
     });
-    
-    console.log('LR archived and deleted:', lrNo);
+
+    console.log('LR archived and deleted:', lrNo, 'company:', companyId);
     return true;
   } catch (error) {
     console.error('Error deleting LR:', error);
@@ -316,22 +355,26 @@ export const deleteLR = async (lrNo: string, deletedBy?: string): Promise<boolea
   }
 };
 
-// Delete multiple LRs (with archive backup)
-export const deleteMultipleLRs = async (lrNumbers: string[], deletedBy?: string): Promise<boolean> => {
+// Delete multiple LRs (with archive backup) within a company
+export const deleteMultipleLRs = async (
+  lrNumbers: string[],
+  deletedBy?: string,
+  companyId: string = DEFAULT_COMPANY_ID
+): Promise<boolean> => {
   try {
-    // 1. Get all LRs to archive
     const lrsToDelete = await prisma.lR.findMany({
       where: {
+        companyId,
         lrNo: {
           in: lrNumbers,
         },
       },
     });
-    
-    // 2. Create archive copies
+
     for (const lr of lrsToDelete) {
       await prisma.archiveLR.create({
         data: {
+          companyId: lr.companyId,
           lrNo: lr.lrNo,
           lrDate: lr.lrDate,
           vehicleType: lr.vehicleType,
@@ -355,6 +398,8 @@ export const deleteMultipleLRs = async (lrNumbers: string[], deletedBy?: string)
           grrDate: lr.grrDate,
           status: lr.status,
           remark: lr.remark,
+          advance: lr.advance ?? 0,
+          diesel: lr.diesel ?? 0,
           billSubmissionDate: lr.billSubmissionDate,
           billNumber: lr.billNumber,
           deliveryLocations: lr.deliveryLocations,
@@ -365,17 +410,17 @@ export const deleteMultipleLRs = async (lrNumbers: string[], deletedBy?: string)
         },
       });
     }
-    
-    // 3. Delete from main table
+
     await prisma.lR.deleteMany({
       where: {
+        companyId,
         lrNo: {
           in: lrNumbers,
         },
       },
     });
-    
-    console.log('LRs archived and deleted:', lrNumbers.length);
+
+    console.log('LRs archived and deleted:', lrNumbers.length, 'company:', companyId);
     return true;
   } catch (error) {
     console.error('Error deleting multiple LRs:', error);
@@ -383,11 +428,11 @@ export const deleteMultipleLRs = async (lrNumbers: string[], deletedBy?: string)
   }
 };
 
-// Check if LR exists
-export const lrExists = async (lrNo: string): Promise<boolean> => {
+// Check if LR exists within a company
+export const lrExists = async (lrNo: string, companyId: string = DEFAULT_COMPANY_ID): Promise<boolean> => {
   try {
     const count = await prisma.lR.count({
-      where: { lrNo },
+      where: { companyId, lrNo },
     });
     return count > 0;
   } catch (error) {
@@ -396,21 +441,23 @@ export const lrExists = async (lrNo: string): Promise<boolean> => {
   }
 };
 
-// Get LRs by month and year (optimized: uses SQL LIKE for better performance)
-export const getLRsByMonth = async (year: number, month: number): Promise<LRData[]> => {
+// Portable across PostgreSQL and SQLite: lr_date is stored as DD-MM-YYYY
+export const getLRsByMonth = async (
+  year: number,
+  month: number,
+  companyId: string = DEFAULT_COMPANY_ID
+): Promise<LRData[]> => {
   try {
-    // Format month as 2 digits (e.g., "03" for March)
     const monthStr = month.toString().padStart(2, '0');
-    
-    // lr_date is stored as DD-MM-YYYY (10 chars). Match any day, fixed month/year.
-    // The previous pattern had trailing "__" which required a 12-char value and
-    // therefore never matched, silently returning zero rows.
-    const lrs = await prisma.$queryRaw`
-      SELECT * FROM lrs 
-      WHERE lr_date LIKE ${`__-${monthStr}-${year}`}
-      ORDER BY created_at DESC
-    ` as any[];
-    
+    const yearStr = year.toString();
+    const suffix = `-${monthStr}-${yearStr}`;
+    const lrs = await prisma.lR.findMany({
+      where: {
+        companyId,
+        lrDate: { endsWith: suffix },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
     return lrs.map(fromPrismaFormat);
   } catch (error) {
     console.error('Error getting LRs by month:', error);
@@ -418,30 +465,42 @@ export const getLRsByMonth = async (year: number, month: number): Promise<LRData
   }
 };
 
-// Get unique months (optimized: uses SQL DISTINCT for better performance)
-export const getUniqueMonths = async (): Promise<Array<{year: number, month: number}>> => {
+// Portable across PostgreSQL and SQLite
+export const getUniqueMonths = async (
+  companyId: string = DEFAULT_COMPANY_ID
+): Promise<Array<{ year: number; month: number }>> => {
   try {
-    // Get unique month/year combinations directly from database
-    const results = await prisma.$queryRaw`
-      SELECT DISTINCT 
-        CAST(SUBSTRING(lr_date, 7) AS INTEGER) as year,
-        CAST(SUBSTRING(lr_date, 4, 2) AS INTEGER) as month
-      FROM lrs 
-      WHERE lr_date IS NOT NULL AND lr_date != ''
-      ORDER BY year DESC, month DESC
-    ` as Array<{year: number, month: number}>;
-    
-    return results;
+    const rows = await prisma.lR.findMany({
+      where: { companyId },
+      select: { lrDate: true },
+    });
+    const seen = new Set<string>();
+    const results: Array<{ year: number; month: number }> = [];
+    for (const r of rows) {
+      if (!r.lrDate) continue;
+      const parts = r.lrDate.split('-');
+      if (parts.length !== 3) continue;
+      const month = parseInt(parts[1], 10);
+      const year = parseInt(parts[2], 10);
+      if (!Number.isFinite(month) || !Number.isFinite(year)) continue;
+      const key = `${year}-${month}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        results.push({ year, month });
+      }
+    }
+    return results.sort((a, b) => (b.year !== a.year ? b.year - a.year : b.month - a.month));
   } catch (error) {
     console.error('Error getting unique months:', error);
     return [];
   }
 };
 
-// Get all archived LRs
-export const getAllArchivedLRs = async () => {
+// Get all archived LRs for a company
+export const getAllArchivedLRs = async (companyId: string = DEFAULT_COMPANY_ID) => {
   try {
     const archivedLRs = await prisma.archiveLR.findMany({
+      where: { companyId },
       orderBy: { deletedAt: 'desc' },
     });
     return archivedLRs.map(archived => ({
@@ -456,11 +515,11 @@ export const getAllArchivedLRs = async () => {
   }
 };
 
-// Get archived LR by LR number
-export const getArchivedLR = async (lrNo: string) => {
+// Get archived LR by LR number for a company
+export const getArchivedLR = async (lrNo: string, companyId: string = DEFAULT_COMPANY_ID) => {
   try {
     const archivedLR = await prisma.archiveLR.findFirst({
-      where: { lrNo },
+      where: { companyId, lrNo },
       orderBy: { deletedAt: 'desc' },
     });
     return archivedLR ? fromPrismaFormat(archivedLR) : null;
@@ -470,32 +529,32 @@ export const getArchivedLR = async (lrNo: string) => {
   }
 };
 
-// Restore archived LR (move back to main table)
-export const restoreArchivedLR = async (archiveId: string) => {
+// Restore archived LR (move back to main table) within same company
+export const restoreArchivedLR = async (archiveId: string, companyId: string = DEFAULT_COMPANY_ID) => {
   try {
-    // Get the archived LR
-    const archivedLR = await prisma.archiveLR.findUnique({
-      where: { id: archiveId },
+    const archivedLR = await prisma.archiveLR.findFirst({
+      where: { id: archiveId, companyId },
     });
-    
+
     if (!archivedLR) {
       console.error('Archived LR not found:', archiveId);
       return false;
     }
-    
-    // Check if LR already exists in main table
+
     const existingLR = await prisma.lR.findUnique({
-      where: { lrNo: archivedLR.lrNo },
+      where: {
+        companyId_lrNo: { companyId, lrNo: archivedLR.lrNo },
+      },
     });
-    
+
     if (existingLR) {
       console.error('LR already exists:', archivedLR.lrNo);
       return false;
     }
-    
-    // Create LR in main table
+
     await prisma.lR.create({
       data: {
+        companyId: archivedLR.companyId,
         lrNo: archivedLR.lrNo,
         lrDate: archivedLR.lrDate,
         vehicleType: archivedLR.vehicleType,
@@ -519,6 +578,8 @@ export const restoreArchivedLR = async (archiveId: string) => {
         grrDate: archivedLR.grrDate,
         status: archivedLR.status,
         remark: archivedLR.remark,
+        advance: archivedLR.advance ?? 0,
+        diesel: archivedLR.diesel ?? 0,
         billSubmissionDate: archivedLR.billSubmissionDate,
         billNumber: archivedLR.billNumber,
         deliveryLocations: archivedLR.deliveryLocations,
@@ -527,10 +588,7 @@ export const restoreArchivedLR = async (archiveId: string) => {
         updatedAt: archivedLR.originalUpdatedAt,
       },
     });
-    
-    // Delete from archive (optional - you may want to keep it)
-    // await prisma.archiveLR.delete({ where: { id: archiveId } });
-    
+
     console.log('LR restored:', archivedLR.lrNo);
     return true;
   } catch (error) {

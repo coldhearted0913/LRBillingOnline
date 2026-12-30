@@ -7,40 +7,68 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Company {
+  id                    String                @id @default(cuid())
+  code                  String                @unique
+  name                  String
+  lrPrefix              String                @default("MT/25-26/") @map("lr_prefix")
+  themeColor            String                @default("blue") @map("theme_color")
+  ewayBill              String?               @map("eway_bill")
+  pan                   String?
+  createdAt             DateTime              @default(now()) @map("created_at")
+  updatedAt             DateTime              @updatedAt @map("updated_at")
+  lrs                   LR[]
+  archiveLrs            ArchiveLR[]
+  users                 User[]
+  vehicles              Vehicle[]
+  goodsDescriptions     GoodsDescription[]
+  drivers               Driver[]
+  vehiclePaymentEntries VehiclePaymentEntry[]
+  locationSuggestions   LocationSuggestion[]
+
+  @@map("companies")
+}
+
 model LR {
-  id                 String   @id @default(cuid())
-  lrNo               String   @unique @map("lr_no")
-  lrDate             String   @map("lr_date")
-  vehicleType        String   @map("vehicle_type")
-  vehicleNumber      String?  @map("vehicle_number")
-  driverName         String?  @map("driver_name")
-  driverNumber       String?  @map("driver_number")
-  fromLocation       String?  @map("from_location")
-  toLocation         String?  @map("to_location")
-  consignor          String?  @map("consignor")
-  consignee          String?  @map("consignee")
-  loadedWeight       String?  @map("loaded_weight")
-  emptyWeight        String?  @map("empty_weight")
-  descriptionOfGoods String?  @map("description_of_goods")
+  id                 String    @id @default(cuid())
+  companyId          String    @default("mangesh") @map("company_id")
+  lrNo               String    @map("lr_no")
+  lrDate             String    @map("lr_date")
+  vehicleType        String    @map("vehicle_type")
+  vehicleNumber      String?   @map("vehicle_number")
+  driverName         String?   @map("driver_name")
+  driverNumber       String?   @map("driver_number")
+  fromLocation       String?   @map("from_location")
+  toLocation         String?   @map("to_location")
+  consignor          String?   @map("consignor")
+  consignee          String?   @map("consignee")
+  loadedWeight       String?   @map("loaded_weight")
+  emptyWeight        String?   @map("empty_weight")
+  descriptionOfGoods String?   @map("description_of_goods")
   quantity           String?
-  koelGateEntryNo    String?  @map("koel_gate_entry_no")
-  koelGateEntryDate  String?  @map("koel_gate_entry_date")
-  weightslipNo       String?  @map("weightslip_no")
-  totalNoOfInvoices  String?  @map("total_no_of_invoices")
-  invoiceNo          String?  @map("invoice_no")
-  grrNo              String?  @map("grr_no")
-  grrDate            String?  @map("grr_date")
-  status             String   @default("LR Done") @map("status")
-  remark             String?  @map("remark")
-  billSubmissionDate String?  @map("bill_submission_date")
-  billNumber         String?  @map("bill_number")
-  deliveryLocations  String?  @map("delivery_locations")
-  amount             Float?   @map("amount")
-  attachments        String?  @map("attachments")
-  createdAt          DateTime @default(now()) @map("created_at")
-  updatedAt          DateTime @updatedAt @map("updated_at")
+  koelGateEntryNo    String?   @map("koel_gate_entry_no")
+  koelGateEntryDate  String?   @map("koel_gate_entry_date")
+  weightslipNo       String?   @map("weightslip_no")
+  totalNoOfInvoices  String?   @map("total_no_of_invoices")
+  invoiceNo          String?   @map("invoice_no")
+  grrNo              String?   @map("grr_no")
+  grrDate            String?   @map("grr_date")
+  status             String    @default("LR Done") @map("status")
+  remark             String?   @map("remark")
+  advance            Float?    @default(0) @map("advance")
+  diesel             Float?    @default(0) @map("diesel")
+  billSubmissionDate String?   @map("bill_submission_date")
+  billNumber         String?   @map("bill_number")
+  deliveryLocations  String?   @map("delivery_locations")
+  amount             Float?    @map("amount")
+  attachments        String?   @map("attachments")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  company            Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   payments           Payment[]
 
+  @@unique([companyId, lrNo])
+  @@index([companyId])
   @@index([status])
   @@index([lrDate])
   @@index([createdAt])
@@ -55,6 +83,7 @@ model LR {
 
 model User {
   id        String     @id @default(cuid())
+  companyId String     @default("mangesh") @map("company_id")
   email     String     @unique
   password  String?
   name      String?
@@ -63,8 +92,10 @@ model User {
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
   phone     String?
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   auditLogs AuditLog[]
 
+  @@index([companyId])
   @@index([email])
   @@index([role])
   @@index([isActive])
@@ -74,33 +105,43 @@ model User {
 
 model Vehicle {
   id            String   @id @default(cuid())
+  companyId     String   @default("mangesh") @map("company_id")
   vehicleNumber String   @map("vehicle_number")
   vehicleType   String   @map("vehicle_type")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
-  @@unique([vehicleNumber, vehicleType])
+  @@unique([companyId, vehicleNumber, vehicleType])
+  @@index([companyId])
   @@index([vehicleType])
   @@map("vehicles")
 }
 
 model GoodsDescription {
   id          String   @id @default(cuid())
-  description String   @unique
+  companyId   String   @default("mangesh") @map("company_id")
+  description String
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@unique([companyId, description])
+  @@index([companyId])
   @@map("goods_descriptions")
 }
 
 model Driver {
   id          String   @id @default(cuid())
+  companyId   String   @default("mangesh") @map("company_id")
   name        String   @map("name")
   phoneNumber String   @map("phone_number")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
-  @@unique([name, phoneNumber])
+  @@unique([companyId, name, phoneNumber])
+  @@index([companyId])
   @@index([name])
   @@map("drivers")
 }
@@ -126,6 +167,7 @@ model AuditLog {
 
 model ArchiveLR {
   id                 String   @id @default(cuid())
+  companyId          String   @default("mangesh") @map("company_id")
   lrNo               String   @map("lr_no")
   lrDate             String   @map("lr_date")
   vehicleType        String   @map("vehicle_type")
@@ -149,6 +191,8 @@ model ArchiveLR {
   grrDate            String?  @map("grr_date")
   status             String   @map("status")
   remark             String?  @map("remark")
+  advance            Float?   @default(0) @map("advance")
+  diesel             Float?   @default(0) @map("diesel")
   billSubmissionDate String?  @map("bill_submission_date")
   billNumber         String?  @map("bill_number")
   deliveryLocations  String?  @map("delivery_locations")
@@ -157,7 +201,9 @@ model ArchiveLR {
   originalUpdatedAt  DateTime @map("original_updated_at")
   deletedAt          DateTime @default(now()) @map("deleted_at")
   deletedBy          String?  @map("deleted_by")
+  company            Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@index([companyId])
   @@index([lrNo])
   @@index([deletedAt])
   @@map("archive_lrs")
@@ -165,24 +211,24 @@ model ArchiveLR {
 
 model Payment {
   id              String   @id @default(cuid())
-  lrId             String?  @map("lr_id")
-  lrNo             String?  @map("lr_no")
-  billNumber       String?  @map("bill_number")
-  invoiceNo        String?  @map("invoice_no")
-  paymentAmount    Float    @map("payment_amount")
-  paymentDate      DateTime @map("payment_date")
-  paymentMethod    String?  @map("payment_method")
-  referenceNumber  String?  @map("reference_number")
-  bankName         String?  @map("bank_name")
-  transactionId    String?  @map("transaction_id")
-  status           String   @default("verified") @map("status") // verified, pending, disputed
-  source           String   @default("oracle_ebs") @map("source") // oracle_ebs, manual
-  notes            String?  @map("notes")
-  syncedAt         DateTime @default(now()) @map("synced_at")
-  syncedBy         String?  @map("synced_by")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
-  lr               LR?      @relation(fields: [lrId], references: [id], onDelete: SetNull)
+  lrId            String?  @map("lr_id")
+  lrNo            String?  @map("lr_no")
+  billNumber      String?  @map("bill_number")
+  invoiceNo       String?  @map("invoice_no")
+  paymentAmount   Float    @map("payment_amount")
+  paymentDate     DateTime @map("payment_date")
+  paymentMethod   String?  @map("payment_method")
+  referenceNumber String?  @map("reference_number")
+  bankName        String?  @map("bank_name")
+  transactionId   String?  @map("transaction_id")
+  status          String   @default("verified") @map("status")
+  source          String   @default("oracle_ebs") @map("source")
+  notes           String?  @map("notes")
+  syncedAt        DateTime @default(now()) @map("synced_at")
+  syncedBy        String?  @map("synced_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  lr              LR?      @relation(fields: [lrId], references: [id], onDelete: SetNull)
 
   @@index([lrId])
   @@index([lrNo])
@@ -195,16 +241,16 @@ model Payment {
 }
 
 model PaymentSyncLog {
-  id              String   @id @default(cuid())
-  syncDate        DateTime @default(now()) @map("sync_date")
-  status          String   @map("status") // success, failed, partial
-  totalRecords    Int      @default(0) @map("total_records")
-  matchedRecords  Int      @default(0) @map("matched_records")
-  unmatchedRecords Int     @default(0) @map("unmatched_records")
-  errorMessage    String?  @map("error_message")
-  csvFilePath     String?  @map("csv_file_path")
-  syncedBy        String?  @map("synced_by")
-  createdAt       DateTime @default(now()) @map("created_at")
+  id               String   @id @default(cuid())
+  syncDate         DateTime @default(now()) @map("sync_date")
+  status           String   @map("status")
+  totalRecords     Int      @default(0) @map("total_records")
+  matchedRecords   Int      @default(0) @map("matched_records")
+  unmatchedRecords Int      @default(0) @map("unmatched_records")
+  errorMessage     String?  @map("error_message")
+  csvFilePath      String?  @map("csv_file_path")
+  syncedBy         String?  @map("synced_by")
+  createdAt        DateTime @default(now()) @map("created_at")
 
   @@index([syncDate])
   @@index([status])
@@ -214,7 +260,7 @@ model PaymentSyncLog {
 model PaymentCSVSnapshot {
   id                   String   @id @default(cuid())
   lrNo                 String   @map("lr_no")
-  paymentStatus        String   @map("payment_status")   // Fully Paid, Not Paid
+  paymentStatus        String   @map("payment_status")
   amount               Float    @map("amount")
   scheduledPaymentDate String?  @map("scheduled_payment_date")
   uploadedAt           DateTime @default(now()) @map("uploaded_at")
@@ -224,14 +270,57 @@ model PaymentCSVSnapshot {
   @@map("payment_csv_snapshots")
 }
 
-// Singleton config for Statistics Card profit-rate overrides (CEO-editable).
-// Does not affect bill/invoice generation amounts.
+// Per-company config for Statistics Card profit-rate overrides (CEO-editable).
+// id stores the companyId (e.g. "mangesh", "chintamani").
 model ProfitRateConfig {
-  id        String   @id @default("default")
+  id        String   @id @default("mangesh")
   ratesJson String   @map("rates_json")
   updatedBy String?  @map("updated_by")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("profit_rate_configs")
+}
+
+// Monthly vehicle-wise money/advance/diesel/settlement ledger entries.
+// Combined automatically with LR.advance and LR.diesel in Vehicle Tracking.
+model VehiclePaymentEntry {
+  id            String   @id @default(cuid())
+  companyId     String   @default("mangesh") @map("company_id")
+  vehicleNumber String   @map("vehicle_number")
+  vehicleType   String?  @map("vehicle_type")
+  driverName    String?  @map("driver_name")
+  entryDate     String   @map("entry_date") // YYYY-MM-DD
+  entryType     String   @map("entry_type") // MONEY_GIVEN | ADVANCE | DIESEL | SETTLEMENT
+  amount        Float
+  litres        Float?
+  ratePerLitre  Float?   @map("rate_per_litre")
+  pumpName      String?  @map("pump_name")
+  paymentMode   String?  @map("payment_mode") // CASH | UPI | BANK | FUEL_CARD | CREDIT
+  lrNo          String?  @map("lr_no")
+  notes         String?
+  createdBy     String?  @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([companyId, vehicleNumber])
+  @@index([companyId, entryDate])
+  @@index([entryType])
+  @@map("vehicle_payment_entries")
+}
+
+model LocationSuggestion {
+  id        String   @id @default(cuid())
+  companyId String   @default("chintamani") @map("company_id")
+  fieldType String   @map("field_type") // FROM | TO | CONSIGNOR | CONSIGNEE
+  value     String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, fieldType, value])
+  @@index([companyId, fieldType])
+  @@map("location_suggestions")
 }

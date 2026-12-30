@@ -4,13 +4,16 @@ import { VEHICLE_AMOUNTS } from '@/lib/constants';
 import { ReworkBillSaveSchema } from '@/lib/validations/schemas';
 import { sanitizeLRData } from '@/lib/utils/sanitize';
 import { applyApiMiddleware } from '@/lib/middleware/apiMiddleware';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export async function POST(request: NextRequest) {
-  // Apply rate limiting and CSRF protection
   const middlewareResponse = await applyApiMiddleware(request);
   if (middlewareResponse) return middlewareResponse;
 
   try {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
     const data = await request.json();
     
     // SECURITY: Validate with Zod schema
@@ -68,7 +71,7 @@ export async function POST(request: NextRequest) {
       'Amount': reworkAmount,
     } as LRData;
     
-    await addLR(lrData);
+    await addLR(lrData, ctx.companyId);
 
     return NextResponse.json({
       success: true,

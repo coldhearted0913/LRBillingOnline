@@ -144,6 +144,12 @@ export default function LRVirtualTable({
                 {visibleColumns.has('submitDate') && (
                   <th className="px-2 py-2 text-left border-b">Submit Date</th>
                 )}
+                {visibleColumns.has('advance') && (
+                  <th className="px-2 py-2 text-right border-b">Advance (₹)</th>
+                )}
+                {visibleColumns.has('diesel') && (
+                  <th className="px-2 py-2 text-right border-b">Diesel (₹)</th>
+                )}
                 {visibleColumns.has('status') && (
                   <th className="px-2 py-2 text-left border-b">Status</th>
                 )}
@@ -196,6 +202,16 @@ export default function LRVirtualTable({
                     )}
                     {visibleColumns.has('submitDate') && (
                       <td className="px-2 py-2 text-sm">{lr['Bill Submission Date'] || '-'}</td>
+                    )}
+                    {visibleColumns.has('advance') && (
+                      <td className="px-2 py-2 text-sm text-right font-medium text-amber-700">
+                        {lr['Advance'] ? `₹${Number(lr['Advance']).toLocaleString('en-IN')}` : '-'}
+                      </td>
+                    )}
+                    {visibleColumns.has('diesel') && (
+                      <td className="px-2 py-2 text-sm text-right font-medium text-purple-700">
+                        {lr['Diesel'] ? `₹${Number(lr['Diesel']).toLocaleString('en-IN')}` : '-'}
+                      </td>
                     )}
                     {visibleColumns.has('status') && (
                       <td className="px-2 py-2">

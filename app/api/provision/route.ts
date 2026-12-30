@@ -4,13 +4,14 @@ import { authOptions } from '@/lib/auth';
 import { getAllLRs } from '@/lib/database';
 import { generateProvisionSheet } from '@/lib/excelGenerator';
 import { computeProvisionCalculation } from '@/lib/utils/provisionCalculator';
+import { requireSessionCompany } from '@/lib/auth-company';
 
 export async function POST(request: NextRequest) {
   try {
-    // Provision exposes financial totals — restrict to CEO and MANAGER.
-    const session = await getServerSession(authOptions);
-    const userRole = (session?.user as any)?.role;
-    if (!session?.user || (userRole !== 'CEO' && userRole !== 'MANAGER')) {
+    const { ctx, error } = await requireSessionCompany();
+    if (error) return error;
+
+    if (ctx.role !== 'CEO' && ctx.role !== 'MANAGER') {
       return NextResponse.json(
         { success: false, error: 'Forbidden. Only CEO and MANAGER can generate provision.' },
         { status: 403 }
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest) {
     } = body || {};
 
     const effectiveDate = submissionDate || new Date().toISOString().slice(0, 10);
-    const lrs = await getAllLRs();
+    const lrs = await getAllLRs(ctx.companyId);
 
     const calculation = computeProvisionCalculation(lrs, {
       month,

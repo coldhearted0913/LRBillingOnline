@@ -1,12 +1,15 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Save, Trash2, Truck, MapPin, Package, FileText, TrendingUp, Check, Plus, X, User } from 'lucide-react';
+import { useSession } from 'next-auth/react';
+import { ArrowLeft, Save, Trash2, Truck, MapPin, Package, FileText, TrendingUp, Check, Plus, X, User, Wallet, Fuel } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { LRData } from '@/lib/database';
 import { fetchWithCSRF } from '@/lib/utils/fetchWithCSRF';
+import { getCompanyConfig, getThemeClasses, isOrangeTheme } from '@/lib/company';
+import LocationAutocompleteInput from '@/components/LocationAutocompleteInput';
 import { 
-  LR_PREFIX, 
+  LR_PREFIX as DEFAULT_LR_PREFIX, 
   FROM_LOCATIONS, 
   TO_LOCATIONS, 
   CONSIGNOR_LOCATIONS,
@@ -27,6 +30,14 @@ interface LRFormProps {
 }
 
 export default function LRForm({ editingLr, onBack }: LRFormProps) {
+  const { data: session } = useSession();
+  const sessionUser = session?.user as any;
+  const company = getCompanyConfig(sessionUser?.companyId || sessionUser?.companyCode);
+  const isChintamani = company.id === 'chintamani';
+  const orange = isOrangeTheme(sessionUser);
+  const LR_PREFIX = isChintamani ? company.lrPrefix : (sessionUser?.lrPrefix || company.lrPrefix || DEFAULT_LR_PREFIX);
+  const theme = getThemeClasses(orange);
+
   const [formData, setFormData] = useState<Partial<LRData>>({
     'FROM': '',
     'TO': '',
@@ -49,6 +60,8 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
     'GRR Date': '',
     'Description of Goods': '',
     'Quantity': '',
+    'Advance': 0,
+    'Diesel': 0,
     'status': 'LR Done',
   });
   
@@ -74,6 +87,46 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
   const [duplicateCheck, setDuplicateCheck] = useState<{ exists: boolean; lr: LRData | null } | null>(null);
   const [checkingDuplicate, setCheckingDuplicate] = useState(false);
   const duplicateCheckTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Saved typing suggestions for Chintamani FROM / TO / Consignor / Consignee / Vehicle Type
+  const [locationSuggestions, setLocationSuggestions] = useState<{
+    FROM: string[];
+    TO: string[];
+    CONSIGNOR: string[];
+    CONSIGNEE: string[];
+    VEHICLE_TYPE: string[];
+  }>({ FROM: [], TO: [], CONSIGNOR: [], CONSIGNEE: [], VEHICLE_TYPE: ['PICKUP', 'TRUCK', 'TOROUS'] });
+
+  useEffect(() => {
+    if (!isChintamani) return;
+    fetch('/api/location-suggestions', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.success && data.suggestions) {
+          setLocationSuggestions(data.suggestions);
+        }
+      })
+      .catch(() => {});
+  }, [isChintamani]);
+
+  const handleDeleteLocationSuggestion = async (
+    fieldType: 'FROM' | 'TO' | 'CONSIGNOR' | 'CONSIGNEE' | 'VEHICLE_TYPE',
+    value: string
+  ) => {
+    try {
+      const qs = new URLSearchParams({ fieldType, value });
+      const res = await fetch(`/api/location-suggestions?${qs.toString()}`, { method: 'DELETE' });
+      if (res.ok) {
+        setLocationSuggestions((prev) => ({
+          ...prev,
+          [fieldType]: prev[fieldType].filter((item) => item !== value),
+        }));
+        toast.success(`Removed "${value}" from suggestions`);
+      }
+    } catch {
+      toast.error('Failed to remove suggestion');
+    }
+  };
 
   // Cleanup timeout on unmount to prevent memory leaks
   useEffect(() => {
@@ -754,6 +807,8 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
         'GRR Date': '',
         'Description of Goods': '',
         'Quantity': '',
+        'Advance': 0,
+        'Diesel': 0,
         'status': 'LR Done',
       });
       setSelectedConsignors([]);
@@ -775,9 +830,16 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
   }, [isDirty]);
   
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-slate-100">
+    <div className={`min-h-screen ${theme.pageBg}`}>
       {/* Header */}
-      <div className="sticky top-0 z-50 bg-gradient-to-r from-blue-600 via-blue-700 to-blue-800 text-white shadow-lg">
+      <div
+        className={`sticky top-0 z-50 ${theme.headerGradient} text-white shadow-lg`}
+        style={{
+          background: orange
+            ? 'linear-gradient(to right, #f97316, #ea580c, #b45309)'
+            : 'linear-gradient(to right, #2563eb, #1d4ed8, #1e40af)',
+        }}
+      >
         <div className="container mx-auto px-3 md:px-4 py-4 md:py-6">
           <div className="flex items-center justify-between gap-2 md:gap-4">
             <div className="flex items-center gap-2 md:gap-4 min-w-0 flex-1">
@@ -1041,126 +1103,207 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
 
           {/* Route Information */}
           <Card className="mb-6 border-0 shadow-md hover:shadow-lg transition-shadow duration-300 bg-white/80 backdrop-blur-sm">
-            <CardHeader className="bg-gradient-to-r from-blue-50 to-transparent pb-3 md:pb-4 px-4 md:px-6 pt-4 md:pt-6">
+            <CardHeader className={`${isChintamani ? 'bg-gradient-to-r from-orange-50 to-transparent' : 'bg-gradient-to-r from-blue-50 to-transparent'} pb-3 md:pb-4 px-4 md:px-6 pt-4 md:pt-6`}>
               <CardTitle className="flex items-center gap-2 text-base md:text-lg">
-                <div className="bg-blue-600 text-white p-1.5 md:p-2 rounded-lg flex-shrink-0">
+                <div className={`${isChintamani ? 'bg-orange-600' : 'bg-blue-600'} text-white p-1.5 md:p-2 rounded-lg flex-shrink-0`}>
                   <MapPin className="h-3 w-3 md:h-4 md:w-4" />
                 </div>
                 Route Information
               </CardTitle>
-              <CardDescription className="text-gray-600 text-xs md:text-sm mt-1">Select origin, destination, and parties</CardDescription>
+              <CardDescription className="text-gray-600 text-xs md:text-sm mt-1">
+                {isChintamani
+                  ? 'Type origin, destination, consignor, and consignee — entries are saved automatically for future suggestions'
+                  : 'Select origin, destination, and parties'}
+              </CardDescription>
             </CardHeader>
             <CardContent className="px-4 md:px-6 pt-4 md:pt-6 pb-4 md:pb-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
-                <div>
-                  <Label htmlFor="from">FROM</Label>
-                  <select
-                    id="from"
-                    value={formData['FROM'] || ''}
-                    onChange={(e) => handleChange('FROM', e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
-                  >
-                    <option value="">Select origin...</option>
-                    {FROM_LOCATIONS.map(loc => (
-                      <option key={loc} value={loc}>{loc}</option>
-                    ))}
-                  </select>
+              {isChintamani ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+                  <div>
+                    <Label htmlFor="from">FROM</Label>
+                    <div className="mt-1">
+                      <LocationAutocompleteInput
+                        id="from"
+                        value={formData['FROM'] || ''}
+                        onChange={(val) => handleChange('FROM', val)}
+                        suggestions={locationSuggestions.FROM}
+                        onDeleteSuggestion={(val) => handleDeleteLocationSuggestion('FROM', val)}
+                        placeholder="Type FROM location..."
+                        orange
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="to">TO</Label>
+                    <div className="mt-1">
+                      <LocationAutocompleteInput
+                        id="to"
+                        value={formData['TO'] || ''}
+                        onChange={(val) => handleChange('TO', val)}
+                        suggestions={locationSuggestions.TO}
+                        onDeleteSuggestion={(val) => handleDeleteLocationSuggestion('TO', val)}
+                        placeholder="Type TO location..."
+                        orange
+                      />
+                    </div>
+                  </div>
+
+                  <div id="consignor">
+                    <Label htmlFor="consignor-input">Consignor</Label>
+                    <div className="mt-1">
+                      <LocationAutocompleteInput
+                        id="consignor-input"
+                        value={formData['Consignor'] || ''}
+                        onChange={(val) => {
+                          handleChange('Consignor', val);
+                          setSelectedConsignors(
+                            val.split('/').map((s) => s.trim()).filter(Boolean)
+                          );
+                        }}
+                        suggestions={locationSuggestions.CONSIGNOR}
+                        onDeleteSuggestion={(val) => handleDeleteLocationSuggestion('CONSIGNOR', val)}
+                        placeholder="Type consignor name..."
+                        helperText="Use / to separate multiple consignors"
+                        allowMultipleSlash
+                        orange
+                      />
+                    </div>
+                  </div>
+
+                  <div id="consignee">
+                    <Label htmlFor="consignee-input">Consignee</Label>
+                    <div className="mt-1">
+                      <LocationAutocompleteInput
+                        id="consignee-input"
+                        value={formData['Consignee'] || ''}
+                        onChange={(val) => {
+                          handleChange('Consignee', val);
+                          setSelectedConsignees(
+                            val.split('/').map((s) => s.trim()).filter(Boolean)
+                          );
+                        }}
+                        suggestions={locationSuggestions.CONSIGNEE}
+                        onDeleteSuggestion={(val) => handleDeleteLocationSuggestion('CONSIGNEE', val)}
+                        placeholder="Type consignee name..."
+                        helperText="Use / to separate multiple consignees"
+                        allowMultipleSlash
+                        orange
+                      />
+                    </div>
+                  </div>
                 </div>
-                
-                <div>
-                  <Label htmlFor="to">TO</Label>
-                  <select
-                    id="to"
-                    value={formData['TO'] || ''}
-                    onChange={(e) => handleChange('TO', e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
-                  >
-                    <option value="">Select destination...</option>
-                    {TO_LOCATIONS.map(loc => (
-                      <option key={loc} value={loc}>{loc}</option>
-                    ))}
-                  </select>
-                </div>
-                
-                <div id="consignor">
-                  <Label htmlFor="consignor">Consignor</Label>
-                  <div className="flex flex-wrap gap-2 mb-3 mt-2">
-                    {selectedConsignors.map(consignor => (
-                      <Badge key={consignor} variant="default" className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all">
-                        {consignor}
-                        <button
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
+                  <div>
+                    <Label htmlFor="from">FROM</Label>
+                    <select
+                      id="from"
+                      value={formData['FROM'] || ''}
+                      onChange={(e) => handleChange('FROM', e.target.value)}
+                      className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+                    >
+                      <option value="">Select origin...</option>
+                      {FROM_LOCATIONS.map(loc => (
+                        <option key={loc} value={loc}>{loc}</option>
+                      ))}
+                    </select>
+                  </div>
+                  
+                  <div>
+                    <Label htmlFor="to">TO</Label>
+                    <select
+                      id="to"
+                      value={formData['TO'] || ''}
+                      onChange={(e) => handleChange('TO', e.target.value)}
+                      className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
+                    >
+                      <option value="">Select destination...</option>
+                      {TO_LOCATIONS.map(loc => (
+                        <option key={loc} value={loc}>{loc}</option>
+                      ))}
+                    </select>
+                  </div>
+                  
+                  <div id="consignor">
+                    <Label htmlFor="consignor">Consignor</Label>
+                    <div className="flex flex-wrap gap-2 mb-3 mt-2">
+                      {selectedConsignors.map(consignor => (
+                        <Badge key={consignor} variant="default" className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all">
+                          {consignor}
+                          <button
+                            type="button"
+                            onClick={() => toggleConsignor(consignor)}
+                            className="ml-2 text-white/80 hover:text-white font-bold"
+                          >
+                            ×
+                          </button>
+                        </Badge>
+                      ))}
+                      {selectedConsignors.length === 0 && (
+                        <p className="text-sm text-gray-400 italic">No locations selected yet</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {CONSIGNOR_LOCATIONS.map(consignor => (
+                        <Button
+                          key={consignor}
                           type="button"
                           onClick={() => toggleConsignor(consignor)}
-                          className="ml-2 text-white/80 hover:text-white font-bold"
+                          variant={selectedConsignors.includes(consignor) ? "default" : "outline"}
+                          size="sm"
+                          className={`text-xs transition-all ${
+                            selectedConsignors.includes(consignor)
+                              ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md'
+                              : 'hover:border-blue-500 hover:text-blue-600'
+                          }`}
                         >
-                          ×
-                        </button>
-                      </Badge>
-                    ))}
-                    {selectedConsignors.length === 0 && (
-                      <p className="text-sm text-gray-400 italic">No locations selected yet</p>
-                    )}
+                          {consignor}
+                        </Button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {CONSIGNOR_LOCATIONS.map(consignor => (
-                      <Button
-                        key={consignor}
-                        type="button"
-                        onClick={() => toggleConsignor(consignor)}
-                        variant={selectedConsignors.includes(consignor) ? "default" : "outline"}
-                        size="sm"
-                        className={`text-xs transition-all ${
-                          selectedConsignors.includes(consignor)
-                            ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md'
-                            : 'hover:border-blue-500 hover:text-blue-600'
-                        }`}
-                      >
-                        {consignor}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-                
-                <div id="consignee">
-                  <Label htmlFor="consignee">Consignee</Label>
-                  <div className="flex flex-wrap gap-2 mb-3 mt-2">
-                    {selectedConsignees.map(consignee => (
-                      <Badge key={consignee} variant="default" className="px-3 py-2 bg-green-600 hover:bg-green-700 text-white shadow-sm transition-all">
-                        {consignee}
-                        <button
+                  
+                  <div id="consignee">
+                    <Label htmlFor="consignee">Consignee</Label>
+                    <div className="flex flex-wrap gap-2 mb-3 mt-2">
+                      {selectedConsignees.map(consignee => (
+                        <Badge key={consignee} variant="default" className="px-3 py-2 bg-green-600 hover:bg-green-700 text-white shadow-sm transition-all">
+                          {consignee}
+                          <button
+                            type="button"
+                            onClick={() => toggleConsignee(consignee)}
+                            className="ml-2 text-white/80 hover:text-white font-bold"
+                          >
+                            ×
+                          </button>
+                        </Badge>
+                      ))}
+                      {selectedConsignees.length === 0 && (
+                        <p className="text-sm text-gray-400 italic">No locations selected yet</p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {CONSIGNEE_LOCATIONS.map(consignee => (
+                        <Button
+                          key={consignee}
                           type="button"
                           onClick={() => toggleConsignee(consignee)}
-                          className="ml-2 text-white/80 hover:text-white font-bold"
+                          variant={selectedConsignees.includes(consignee) ? "default" : "outline"}
+                          size="sm"
+                          className={`text-xs transition-all ${
+                            selectedConsignees.includes(consignee)
+                              ? 'bg-green-600 hover:bg-green-700 text-white shadow-md'
+                              : 'hover:border-green-500 hover:text-green-600'
+                          }`}
                         >
-                          ×
-                        </button>
-                      </Badge>
-                    ))}
-                    {selectedConsignees.length === 0 && (
-                      <p className="text-sm text-gray-400 italic">No locations selected yet</p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {CONSIGNEE_LOCATIONS.map(consignee => (
-                      <Button
-                        key={consignee}
-                        type="button"
-                        onClick={() => toggleConsignee(consignee)}
-                        variant={selectedConsignees.includes(consignee) ? "default" : "outline"}
-                        size="sm"
-                        className={`text-xs transition-all ${
-                          selectedConsignees.includes(consignee)
-                            ? 'bg-green-600 hover:bg-green-700 text-white shadow-md'
-                            : 'hover:border-green-500 hover:text-green-600'
-                        }`}
-                      >
-                        {consignee}
-                      </Button>
-                    ))}
+                          {consignee}
+                        </Button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-                
-              </div>
+              )}
             </CardContent>
           </Card>
           
@@ -1221,18 +1364,32 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
                 
                 <div>
                   <Label htmlFor="vehicleType">Vehicle Type *</Label>
-                  <select
-                    id="vehicleType"
-                    value={formData['Vehicle Type'] || ''}
-                    onChange={(e) => handleChange('Vehicle Type', e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-colors"
-                    required
-                  >
-                    <option value="">Select vehicle type...</option>
-                    {Object.keys(VEHICLE_AMOUNTS).map(type => (
-                      <option key={type} value={type}>{type}</option>
-                    ))}
-                  </select>
+                  {isChintamani ? (
+                    <div className="mt-1">
+                      <LocationAutocompleteInput
+                        id="vehicleType"
+                        value={formData['Vehicle Type'] || ''}
+                        onChange={(val) => handleChange('Vehicle Type', val.toUpperCase())}
+                        suggestions={locationSuggestions.VEHICLE_TYPE}
+                        onDeleteSuggestion={(val) => handleDeleteLocationSuggestion('VEHICLE_TYPE', val)}
+                        placeholder="Type vehicle type (e.g. PICKUP, 14FT, EICHER)..."
+                        orange
+                      />
+                    </div>
+                  ) : (
+                    <select
+                      id="vehicleType"
+                      value={formData['Vehicle Type'] || ''}
+                      onChange={(e) => handleChange('Vehicle Type', e.target.value)}
+                      className="flex h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-colors"
+                      required
+                    >
+                      <option value="">Select vehicle type...</option>
+                      {Object.keys(VEHICLE_AMOUNTS).map(type => (
+                        <option key={type} value={type}>{type}</option>
+                      ))}
+                    </select>
+                  )}
                 </div>
                 
                 <div>
@@ -1346,29 +1503,35 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
                 </div>
                 Cargo Details
               </CardTitle>
-              <CardDescription className="text-gray-600 mt-1">Weight and goods information</CardDescription>
+              <CardDescription className="text-gray-600 mt-1">
+                {isChintamani ? 'Goods information' : 'Weight and goods information'}
+              </CardDescription>
             </CardHeader>
             <CardContent className="pt-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <Label htmlFor="loadedWeight">Loaded Weight (KG)</Label>
-                  <Input
-                    id="loadedWeight"
-                    value={formData['Loaded Weight'] || ''}
-                    onChange={(e) => handleChange('Loaded Weight', e.target.value)}
-                    placeholder="e.g., 5000"
-                  />
-                </div>
-                
-                <div>
-                  <Label htmlFor="emptyWeight">Empty Weight (KG)</Label>
-                  <Input
-                    id="emptyWeight"
-                    value={formData['Empty Weight'] || ''}
-                    onChange={(e) => handleChange('Empty Weight', e.target.value)}
-                    placeholder="e.g., 2000"
-                  />
-                </div>
+              <div className={`grid grid-cols-1 ${isChintamani ? '' : 'md:grid-cols-2'} gap-6`}>
+                {!isChintamani && (
+                  <>
+                    <div>
+                      <Label htmlFor="loadedWeight">Loaded Weight (KG)</Label>
+                      <Input
+                        id="loadedWeight"
+                        value={formData['Loaded Weight'] || ''}
+                        onChange={(e) => handleChange('Loaded Weight', e.target.value)}
+                        placeholder="e.g., 5000"
+                      />
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor="emptyWeight">Empty Weight (KG)</Label>
+                      <Input
+                        id="emptyWeight"
+                        value={formData['Empty Weight'] || ''}
+                        onChange={(e) => handleChange('Empty Weight', e.target.value)}
+                        placeholder="e.g., 2000"
+                      />
+                    </div>
+                  </>
+                )}
                 
                 <div>
                   <Label htmlFor="descriptionOfGoods">Description of Goods</Label>
@@ -1501,23 +1664,84 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
                   </div>
                 </div>
                 
+                {!isChintamani && (
+                  <div>
+                    <Label htmlFor="weightslipNo">Weightslip No</Label>
+                    <Input
+                      id="weightslipNo"
+                      value={formData['Weightslip No'] || ''}
+                      onChange={(e) => handleChange('Weightslip No', e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+          
+          {/* Driver Advance & Diesel */}
+          <Card className={`mb-6 border-0 shadow-md hover:shadow-lg transition-shadow duration-300 bg-white/90 backdrop-blur-sm border-t-4 ${orange ? 'border-t-orange-500' : 'border-t-amber-500'}`}>
+            <CardHeader className={`${orange ? 'bg-gradient-to-r from-orange-50 to-transparent' : 'bg-gradient-to-r from-amber-50 to-transparent'} pb-4`}>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <div className={`${orange ? 'bg-orange-600' : 'bg-amber-500'} text-white p-2 rounded-lg`}>
+                  <Wallet className="h-4 w-4" />
+                </div>
+                Driver Advance &amp; Diesel
+              </CardTitle>
+              <CardDescription className="text-gray-600 mt-1">
+                Recorded automatically in Vehicle Tracking monthly totals
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <Label htmlFor="weightslipNo">Weightslip No</Label>
+                  <Label htmlFor="advance" className="flex items-center gap-1.5">
+                    <Wallet className="h-3.5 w-3.5 text-amber-600" />
+                    Advance Given (₹)
+                  </Label>
                   <Input
-                    id="weightslipNo"
-                    value={formData['Weightslip No'] || ''}
-                    onChange={(e) => handleChange('Weightslip No', e.target.value)}
+                    id="advance"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={formData['Advance'] ?? 0}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? 0 : Number(e.target.value);
+                      setFormData(prev => ({ ...prev, 'Advance': Number.isFinite(val) && val >= 0 ? val : 0 }));
+                      setIsDirty(true);
+                    }}
+                    placeholder="0"
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="diesel" className="flex items-center gap-1.5">
+                    <Fuel className="h-3.5 w-3.5 text-purple-600" />
+                    Diesel Given (₹)
+                  </Label>
+                  <Input
+                    id="diesel"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={formData['Diesel'] ?? 0}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? 0 : Number(e.target.value);
+                      setFormData(prev => ({ ...prev, 'Diesel': Number.isFinite(val) && val >= 0 ? val : 0 }));
+                      setIsDirty(true);
+                    }}
+                    placeholder="0"
+                    className="mt-1"
                   />
                 </div>
               </div>
             </CardContent>
           </Card>
-          
+
           {/* Status & Workflow */}
-          <Card className="mb-6 border-t-4 border-t-blue-500">
+          <Card className={`mb-6 border-t-4 ${theme.accentBorderTop}`}>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <TrendingUp className="h-5 w-5 text-blue-600" />
+                <TrendingUp className={`h-5 w-5 ${theme.iconColor}`} />
                 Workflow Status
               </CardTitle>
               <CardDescription>Track LR progress through workflow stages</CardDescription>
@@ -1578,42 +1802,48 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
             </CardContent>
           </Card>
           
-          {/* Gate Entry & Documentation */}
+          {/* Gate Entry & Documentation (Mangesh) / Invoice Details (Chintamani) */}
           <Card className="mb-6 border-0 shadow-md hover:shadow-lg transition-shadow duration-300 bg-white/80 backdrop-blur-sm">
-            <CardHeader className="bg-gradient-to-r from-red-50 to-transparent pb-4">
+            <CardHeader className={`${isChintamani ? 'bg-gradient-to-r from-orange-50 to-transparent' : 'bg-gradient-to-r from-red-50 to-transparent'} pb-4`}>
               <CardTitle className="flex items-center gap-2 text-lg">
-                <div className="bg-red-600 text-white p-2 rounded-lg">
+                <div className={`${isChintamani ? 'bg-orange-600' : 'bg-red-600'} text-white p-2 rounded-lg`}>
                   <FileText className="h-4 w-4" />
                 </div>
-                Gate Entry & Documentation
+                {isChintamani ? 'Invoice Details' : 'Gate Entry & Documentation'}
               </CardTitle>
-              <CardDescription className="text-gray-600 mt-1">Entry passes and invoice details</CardDescription>
+              <CardDescription className="text-gray-600 mt-1">
+                {isChintamani ? 'Invoice count and number' : 'Entry passes and invoice details'}
+              </CardDescription>
             </CardHeader>
             <CardContent className="pt-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <Label htmlFor="koelGateEntry">Koel Gate Entry No</Label>
-                  <Input
-                    id="koelGateEntry"
-                    value={hasKOEL ? (formData['Koel Gate Entry No'] || '') : (formData['Koel Gate Entry No'] || '99')}
-                    onChange={(e) => handleChange('Koel Gate Entry No', e.target.value)}
-                    disabled={!hasKOEL}
-                    className={!hasKOEL ? 'bg-gray-100 cursor-not-allowed' : ''}
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    {hasKOEL ? 'Editable (KOEL consignor/consignee detected)' : 'Locked to 99 (non-KOEL)'}
-                  </p>
-                </div>
-                
-                <div>
-                  <Label htmlFor="koelGateDate">Koel Gate Entry Date</Label>
-                  <Input
-                    id="koelGateDate"
-                    type="date"
-                    value={formData['Koel Gate Entry Date'] || ''}
-                    onChange={(e) => handleChange('Koel Gate Entry Date', e.target.value)}
-                  />
-                </div>
+                {!isChintamani && (
+                  <>
+                    <div>
+                      <Label htmlFor="koelGateEntry">Koel Gate Entry No</Label>
+                      <Input
+                        id="koelGateEntry"
+                        value={hasKOEL ? (formData['Koel Gate Entry No'] || '') : (formData['Koel Gate Entry No'] || '99')}
+                        onChange={(e) => handleChange('Koel Gate Entry No', e.target.value)}
+                        disabled={!hasKOEL}
+                        className={!hasKOEL ? 'bg-gray-100 cursor-not-allowed' : ''}
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        {hasKOEL ? 'Editable (KOEL consignor/consignee detected)' : 'Locked to 99 (non-KOEL)'}
+                      </p>
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor="koelGateDate">Koel Gate Entry Date</Label>
+                      <Input
+                        id="koelGateDate"
+                        type="date"
+                        value={formData['Koel Gate Entry Date'] || ''}
+                        onChange={(e) => handleChange('Koel Gate Entry Date', e.target.value)}
+                      />
+                    </div>
+                  </>
+                )}
                 
                 <div>
                   <Label htmlFor="totalInvoices">Total No of Invoices</Label>
@@ -1643,37 +1873,41 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
                   />
                 </div>
                 
-                <div>
-                  <Label htmlFor="grrNo">GRR No</Label>
-                  <Input
-                    id="grrNo"
-                    value={formData['GRR No'] || ''}
-                    onChange={(e) => handleChange('GRR No', e.target.value)}
-                  />
-                </div>
-                
-                <div>
-                  <Label htmlFor="grrDate">GRR Date</Label>
-                  <Input
-                    id="grrDate"
-                    type="date"
-                    value={formData['GRR Date'] || ''}
-                    onChange={(e) => handleChange('GRR Date', e.target.value)}
-                  />
-                </div>
+                {!isChintamani && (
+                  <>
+                    <div>
+                      <Label htmlFor="grrNo">GRR No</Label>
+                      <Input
+                        id="grrNo"
+                        value={formData['GRR No'] || ''}
+                        onChange={(e) => handleChange('GRR No', e.target.value)}
+                      />
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor="grrDate">GRR Date</Label>
+                      <Input
+                        id="grrDate"
+                        type="date"
+                        value={formData['GRR Date'] || ''}
+                        onChange={(e) => handleChange('GRR Date', e.target.value)}
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             </CardContent>
           </Card>
           
           {/* Action Buttons */}
-          <Card className="border-0 shadow-md bg-gradient-to-r from-blue-50 to-purple-50">
+          <Card className={`border-0 shadow-md ${theme.actionCardGradient}`}>
             <CardContent className="px-4 md:px-6 pt-4 md:pt-6 pb-4 md:pb-6">
               <div className="flex flex-col sm:flex-row gap-2 md:gap-3">
                 <Button
                   type="submit"
                   disabled={loading}
                   size="lg"
-                  className="w-full sm:w-auto sm:min-w-[150px] bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white shadow-lg hover:shadow-xl transition-all text-sm md:text-base"
+                  className={`w-full sm:w-auto sm:min-w-[150px] ${theme.primaryGradientBtn} shadow-lg hover:shadow-xl transition-all text-sm md:text-base`}
                 >
                   <Save className="mr-2 h-4 w-4 md:h-5 md:w-5" />
                   {loading ? '⏳ Saving...' : editingLr ? '✏️ Update LR' : '💾 Save LR'}

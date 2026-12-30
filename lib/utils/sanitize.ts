@@ -238,6 +238,16 @@ export function sanitizeLRData(lrData: Record<string, any>): Record<string, any>
   if (sanitized['Quantity']) {
     sanitized['Quantity'] = sanitizeNumeric(sanitized['Quantity']);
   }
+
+  // Sanitize advance & diesel numeric values (non-negative)
+  if (sanitized['Advance'] !== undefined && sanitized['Advance'] !== null && sanitized['Advance'] !== '') {
+    const val = Number(sanitizeNumeric(String(sanitized['Advance'])));
+    sanitized['Advance'] = Number.isFinite(val) && val >= 0 ? val : 0;
+  }
+  if (sanitized['Diesel'] !== undefined && sanitized['Diesel'] !== null && sanitized['Diesel'] !== '') {
+    const val = Number(sanitizeNumeric(String(sanitized['Diesel'])));
+    sanitized['Diesel'] = Number.isFinite(val) && val >= 0 ? val : 0;
+  }
   
   return sanitized;
 }
