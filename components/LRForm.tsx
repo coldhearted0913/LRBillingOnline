@@ -88,14 +88,22 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
   const [checkingDuplicate, setCheckingDuplicate] = useState(false);
   const duplicateCheckTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Saved typing suggestions for Chintamani FROM / TO / Consignor / Consignee / Vehicle Type
+  // Saved typing suggestions for Chintamani FROM / TO / Consignor / Consignee / Vehicle Type / Vehicle Number
   const [locationSuggestions, setLocationSuggestions] = useState<{
     FROM: string[];
     TO: string[];
     CONSIGNOR: string[];
     CONSIGNEE: string[];
     VEHICLE_TYPE: string[];
-  }>({ FROM: [], TO: [], CONSIGNOR: [], CONSIGNEE: [], VEHICLE_TYPE: ['PICKUP', 'TRUCK', 'TOROUS'] });
+    VEHICLE_NUMBER: string[];
+  }>({
+    FROM: [],
+    TO: [],
+    CONSIGNOR: [],
+    CONSIGNEE: [],
+    VEHICLE_TYPE: ['PICKUP', 'TRUCK', 'TOROUS'],
+    VEHICLE_NUMBER: [],
+  });
 
   useEffect(() => {
     if (!isChintamani) return;
@@ -103,14 +111,18 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
       .then((res) => res.json())
       .then((data) => {
         if (data?.success && data.suggestions) {
-          setLocationSuggestions(data.suggestions);
+          setLocationSuggestions((prev) => ({
+            ...prev,
+            ...data.suggestions,
+            VEHICLE_NUMBER: data.suggestions.VEHICLE_NUMBER || [],
+          }));
         }
       })
       .catch(() => {});
   }, [isChintamani]);
 
   const handleDeleteLocationSuggestion = async (
-    fieldType: 'FROM' | 'TO' | 'CONSIGNOR' | 'CONSIGNEE' | 'VEHICLE_TYPE',
+    fieldType: 'FROM' | 'TO' | 'CONSIGNOR' | 'CONSIGNEE' | 'VEHICLE_TYPE' | 'VEHICLE_NUMBER',
     value: string
   ) => {
     try {
@@ -1394,6 +1406,20 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
                 
                 <div>
                   <Label htmlFor="vehicleNumber">Vehicle Number</Label>
+                  {isChintamani ? (
+                    <div className="mt-1">
+                      <LocationAutocompleteInput
+                        id="vehicleNumber"
+                        value={formData['Vehicle Number'] || ''}
+                        onChange={(val) => handleChange('Vehicle Number', val.toUpperCase())}
+                        suggestions={locationSuggestions.VEHICLE_NUMBER}
+                        onDeleteSuggestion={(val) => handleDeleteLocationSuggestion('VEHICLE_NUMBER', val)}
+                        placeholder="Type vehicle number (e.g. MH13AN7411)..."
+                        orange
+                      />
+                    </div>
+                  ) : (
+                  <>
                   <div className="flex gap-2">
                     <select
                       id="vehicleNumber"
@@ -1488,6 +1514,8 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
                         </Badge>
                       ))}
                     </div>
+                  )}
+                  </>
                   )}
                 </div>
               </div>

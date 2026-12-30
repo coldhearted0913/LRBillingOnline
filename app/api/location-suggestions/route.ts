@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireSessionCompany } from '@/lib/auth-company';
-import { sanitizeLocation } from '@/lib/utils/sanitize';
+import { sanitizeLocation, sanitizeVehicleNumber } from '@/lib/utils/sanitize';
 
 export const dynamic = 'force-dynamic';
 
-export type SuggestionFieldType = 'FROM' | 'TO' | 'CONSIGNOR' | 'CONSIGNEE' | 'VEHICLE_TYPE';
-const VALID_TYPES: SuggestionFieldType[] = ['FROM', 'TO', 'CONSIGNOR', 'CONSIGNEE', 'VEHICLE_TYPE'];
+export type SuggestionFieldType = 'FROM' | 'TO' | 'CONSIGNOR' | 'CONSIGNEE' | 'VEHICLE_TYPE' | 'VEHICLE_NUMBER';
+const VALID_TYPES: SuggestionFieldType[] = ['FROM', 'TO', 'CONSIGNOR', 'CONSIGNEE', 'VEHICLE_TYPE', 'VEHICLE_NUMBER'];
 
 const addUnique = (set: Set<string>, raw?: string | null, splitSlash = false) => {
   if (!raw) return;
@@ -37,11 +37,12 @@ export async function GET() {
           consignor: true,
           consignee: true,
           vehicleType: true,
+          vehicleNumber: true,
         },
       }),
       prisma.vehicle.findMany({
         where: { companyId: ctx.companyId },
-        select: { vehicleType: true },
+        select: { vehicleType: true, vehicleNumber: true },
       }),
     ]);
 
@@ -51,6 +52,7 @@ export async function GET() {
       CONSIGNOR: new Set(),
       CONSIGNEE: new Set(),
       VEHICLE_TYPE: new Set(['PICKUP', 'TRUCK', 'TOROUS']),
+      VEHICLE_NUMBER: new Set(),
     };
 
     for (const s of saved) {
@@ -64,10 +66,12 @@ export async function GET() {
       addUnique(buckets.CONSIGNOR, lr.consignor, true);
       addUnique(buckets.CONSIGNEE, lr.consignee, true);
       if (lr.vehicleType?.trim()) buckets.VEHICLE_TYPE.add(lr.vehicleType.trim().toUpperCase());
+      if (lr.vehicleNumber?.trim()) buckets.VEHICLE_NUMBER.add(lr.vehicleNumber.trim().toUpperCase());
     }
 
     for (const v of vehicles) {
       if (v.vehicleType?.trim()) buckets.VEHICLE_TYPE.add(v.vehicleType.trim().toUpperCase());
+      if (v.vehicleNumber?.trim()) buckets.VEHICLE_NUMBER.add(v.vehicleNumber.trim().toUpperCase());
     }
 
     const sortCI = (set: Set<string>) =>
@@ -82,6 +86,7 @@ export async function GET() {
           CONSIGNOR: sortCI(buckets.CONSIGNOR),
           CONSIGNEE: sortCI(buckets.CONSIGNEE),
           VEHICLE_TYPE: sortCI(buckets.VEHICLE_TYPE),
+          VEHICLE_NUMBER: sortCI(buckets.VEHICLE_NUMBER),
         },
       },
       { headers: { 'Cache-Control': 'no-store' } }
@@ -103,8 +108,14 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json().catch(() => ({}));
     const fieldType = String(body.fieldType || '').toUpperCase() as SuggestionFieldType;
-    const rawValue = sanitizeLocation(body.value);
-    const value = fieldType === 'VEHICLE_TYPE' ? rawValue.toUpperCase() : rawValue;
+    const rawValue =
+      fieldType === 'VEHICLE_NUMBER'
+        ? sanitizeVehicleNumber(body.value)
+        : sanitizeLocation(body.value);
+    const value =
+      fieldType === 'VEHICLE_TYPE' || fieldType === 'VEHICLE_NUMBER'
+        ? rawValue.toUpperCase()
+        : rawValue;
 
     if (!VALID_TYPES.includes(fieldType) || !value) {
       return NextResponse.json(
