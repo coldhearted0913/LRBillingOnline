@@ -185,7 +185,8 @@ export default function Dashboard() {
   const isManager = ((session?.user as any)?.role === 'MANAGER');
   const sessionUser = session?.user as any;
   const company = getCompanyConfig(sessionUser?.companyId || sessionUser?.companyCode);
-  const companyLrPrefix = company.id === 'chintamani' ? company.lrPrefix : (sessionUser?.lrPrefix || company.lrPrefix);
+  const isChintamani = company.id === 'chintamani';
+  const companyLrPrefix = isChintamani ? company.lrPrefix : (sessionUser?.lrPrefix || company.lrPrefix);
   const orange = isOrangeTheme(sessionUser);
   const theme = getThemeClasses(orange);
   // React Query Client
@@ -267,8 +268,12 @@ export default function Dashboard() {
     { id: 'to', label: 'TO' },
     { id: 'vehicleType', label: 'Vehicle Type' },
     { id: 'submitDate', label: 'Submit Date' },
-    { id: 'advance', label: 'Advance (₹)' },
-    { id: 'diesel', label: 'Diesel (₹)' },
+    ...(isChintamani
+      ? [
+          { id: 'advance', label: 'Advance (₹)' },
+          { id: 'diesel', label: 'Diesel (₹)' },
+        ]
+      : []),
     { id: 'status', label: 'Status', required: true },
     { id: 'remark', label: 'Remark' },
     { id: 'actions', label: 'Actions', required: true },
@@ -2650,12 +2655,12 @@ export default function Dashboard() {
                           <span className="sm:hidden">Submit</span>
                         </th>
                       )}
-                      {visibleColumns.has('advance') && (
+                      {isChintamani && visibleColumns.has('advance') && (
                         <th className="px-1 md:px-2 py-3 text-right text-[9px] md:text-xs font-medium text-amber-700 uppercase tracking-wider whitespace-nowrap">
                           Advance (₹)
                         </th>
                       )}
-                      {visibleColumns.has('diesel') && (
+                      {isChintamani && visibleColumns.has('diesel') && (
                         <th className="px-1 md:px-2 py-3 text-right text-[9px] md:text-xs font-medium text-purple-700 uppercase tracking-wider whitespace-nowrap">
                           Diesel (₹)
                         </th>
@@ -2849,7 +2854,7 @@ export default function Dashboard() {
                               )}
                             </td>
                           )}
-                          {visibleColumns.has('advance') && (
+                          {isChintamani && visibleColumns.has('advance') && (
                             <td className="px-1 md:px-2 py-3" onClick={(e) => e.stopPropagation()}>
                               <input
                                 type="number"
@@ -2881,7 +2886,7 @@ export default function Dashboard() {
                               />
                             </td>
                           )}
-                          {visibleColumns.has('diesel') && (
+                          {isChintamani && visibleColumns.has('diesel') && (
                             <td className="px-1 md:px-2 py-3" onClick={(e) => e.stopPropagation()}>
                               <input
                                 type="number"
@@ -4269,14 +4274,18 @@ export default function Dashboard() {
                 {detailLr?.remark || '-'}
               </span>
             </div>
-            <div className="flex items-center justify-between text-xs sm:text-sm">
-              <span className="text-gray-600">Advance Given</span>
-              <span className="font-semibold text-amber-700">₹{Number(detailLr?.['Advance'] || 0).toLocaleString('en-IN')}</span>
-            </div>
-            <div className="flex items-center justify-between text-xs sm:text-sm">
-              <span className="text-gray-600">Diesel Given</span>
-              <span className="font-semibold text-purple-700">₹{Number(detailLr?.['Diesel'] || 0).toLocaleString('en-IN')}</span>
-            </div>
+            {isChintamani && (
+              <>
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="text-gray-600">Advance Given</span>
+                  <span className="font-semibold text-amber-700">₹{Number(detailLr?.['Advance'] || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="flex items-center justify-between text-xs sm:text-sm">
+                  <span className="text-gray-600">Diesel Given</span>
+                  <span className="font-semibold text-purple-700">₹{Number(detailLr?.['Diesel'] || 0).toLocaleString('en-IN')}</span>
+                </div>
+              </>
+            )}
             <div className="pt-2 no-print">
               <button
                 type="button"

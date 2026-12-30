@@ -1706,7 +1706,8 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
             </CardContent>
           </Card>
           
-          {/* Driver Advance & Diesel */}
+          {/* Driver Advance & Diesel (Chintamani only) */}
+          {isChintamani && (
           <Card className={`mb-6 border-0 shadow-md hover:shadow-lg transition-shadow duration-300 bg-white/90 backdrop-blur-sm border-t-4 ${orange ? 'border-t-orange-500' : 'border-t-amber-500'}`}>
             <CardHeader className={`${orange ? 'bg-gradient-to-r from-orange-50 to-transparent' : 'bg-gradient-to-r from-amber-50 to-transparent'} pb-4`}>
               <CardTitle className="flex items-center gap-2 text-lg">
@@ -1764,6 +1765,7 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
               </div>
             </CardContent>
           </Card>
+          )}
 
           {/* Status & Workflow */}
           <Card className={`mb-6 border-t-4 ${theme.accentBorderTop}`}>

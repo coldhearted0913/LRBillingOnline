@@ -96,7 +96,9 @@ export async function POST(request: NextRequest) {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet('LR Records');
     
-    // Define columns - only the requested fields
+    const isChintamani = ctx.companyId === 'chintamani';
+
+    // Define columns - Advance/Diesel included for Chintamani only
     worksheet.columns = [
       { header: 'LR NO', key: 'lrNo', width: 20 },
       { header: 'LR DATE', key: 'lrDate', width: 15 },
@@ -105,8 +107,12 @@ export async function POST(request: NextRequest) {
       { header: 'DRIVER', key: 'driverName', width: 18 },
       { header: 'FROM', key: 'fromLocation', width: 20 },
       { header: 'TO', key: 'toLocation', width: 30 },
-      { header: 'ADVANCE (₹)', key: 'advance', width: 14 },
-      { header: 'DIESEL (₹)', key: 'diesel', width: 14 },
+      ...(isChintamani
+        ? [
+            { header: 'ADVANCE (₹)', key: 'advance', width: 14 },
+            { header: 'DIESEL (₹)', key: 'diesel', width: 14 },
+          ]
+        : []),
       { header: 'STATUS', key: 'status', width: 16 },
     ];
     
@@ -151,8 +157,12 @@ export async function POST(request: NextRequest) {
         driverName: lr['Driver Name'] || '',
         fromLocation: lr['FROM'] || '',
         toLocation: getToValue(lr['Consignee'] || ''),
-        advance: Number(lr['Advance'] || 0),
-        diesel: Number(lr['Diesel'] || 0),
+        ...(isChintamani
+          ? {
+              advance: Number(lr['Advance'] || 0),
+              diesel: Number(lr['Diesel'] || 0),
+            }
+          : {}),
         status: lr.status || 'LR Done',
       });
     });
