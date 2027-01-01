@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
     const { ctx, error } = await requireSessionCompany();
     if (error) return error;
 
-    if (ctx.role !== 'CEO' && ctx.role !== 'MANAGER') {
+    if (ctx.companyId !== 'mangesh' && ctx.role !== 'CEO' && ctx.role !== 'MANAGER') {
       return NextResponse.json(
         { success: false, error: 'Forbidden. Only CEO and MANAGER can generate provision.' },
         { status: 403 }

@@ -3143,7 +3143,7 @@ export default function Dashboard() {
                   {consistencyLoading ? 'Checking…' : 'Verify Data Consistency'}
                 </Button>
               )}
-              {(isCEO || isManager) && (
+              {(!isChintamani || isCEO || isManager) && (
                 <Button
                   onClick={handleGenerateProvision}
                   className="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 w-full sm:w-auto text-white font-semibold shadow-lg text-xs md:text-sm min-h-[48px] touch-manipulation active:scale-95"
