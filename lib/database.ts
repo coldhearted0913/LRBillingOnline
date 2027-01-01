@@ -27,6 +27,7 @@ export interface LRData {
   remark?: string;
   "Advance"?: number;
   "Diesel"?: number;
+  "MTN"?: boolean;
   created_at?: string;
   updated_at?: string;
   // Bill-specific fields
@@ -74,6 +75,7 @@ const toPrismaFormat = (lrData: LRData, companyId: string = DEFAULT_COMPANY_ID) 
     remark: lrData["remark"] || null,
     advance: parseNonNegativeAmount(lrData["Advance"] ?? (lrData as any).advance),
     diesel: parseNonNegativeAmount(lrData["Diesel"] ?? (lrData as any).diesel),
+    isMtn: Boolean(lrData["MTN"] ?? (lrData as any).isMtn),
     // Bill-specific fields
     billSubmissionDate: lrData["Bill Submission Date"] || null,
     billNumber: lrData["Bill Number"] || null,
@@ -111,6 +113,7 @@ const fromPrismaFormat = (prismaLr: any): LRData => {
     remark: prismaLr.remark || "",
     "Advance": typeof prismaLr.advance === 'number' ? prismaLr.advance : 0,
     "Diesel": typeof prismaLr.diesel === 'number' ? prismaLr.diesel : 0,
+    "MTN": Boolean(prismaLr.isMtn),
     created_at: prismaLr.createdAt?.toISOString?.() || prismaLr.createdAt,
     updated_at: prismaLr.updatedAt?.toISOString?.() || prismaLr.updatedAt,
     "Payment Date": undefined,
@@ -164,6 +167,7 @@ export const getAllLRs = async (companyId: string = DEFAULT_COMPANY_ID): Promise
           remark: true,
           advance: true,
           diesel: true,
+          isMtn: true,
           billSubmissionDate: true,
           billNumber: true,
           deliveryLocations: true,
@@ -265,6 +269,9 @@ export const updateLR = async (
     if (lrData["Diesel"] !== undefined || (lrData as any).diesel !== undefined) {
       updateData.diesel = parseNonNegativeAmount(lrData["Diesel"] ?? (lrData as any).diesel);
     }
+    if (lrData["MTN"] !== undefined || (lrData as any).isMtn !== undefined) {
+      updateData.isMtn = Boolean(lrData["MTN"] ?? (lrData as any).isMtn);
+    }
     if (lrData["Bill Submission Date"] !== undefined) updateData.billSubmissionDate = lrData["Bill Submission Date"] || null;
     if (lrData["Bill Number"] !== undefined) updateData.billNumber = lrData["Bill Number"] || null;
     if (lrData["Delivery Locations"] !== undefined) updateData.deliveryLocations = lrData["Delivery Locations"] ? JSON.stringify(lrData["Delivery Locations"]) : null;
@@ -331,6 +338,7 @@ export const deleteLR = async (
         remark: lr.remark,
         advance: lr.advance ?? 0,
         diesel: lr.diesel ?? 0,
+        isMtn: Boolean(lr.isMtn),
         billSubmissionDate: lr.billSubmissionDate,
         billNumber: lr.billNumber,
         deliveryLocations: lr.deliveryLocations,
@@ -400,6 +408,7 @@ export const deleteMultipleLRs = async (
           remark: lr.remark,
           advance: lr.advance ?? 0,
           diesel: lr.diesel ?? 0,
+          isMtn: Boolean(lr.isMtn),
           billSubmissionDate: lr.billSubmissionDate,
           billNumber: lr.billNumber,
           deliveryLocations: lr.deliveryLocations,
@@ -580,6 +589,7 @@ export const restoreArchivedLR = async (archiveId: string, companyId: string = D
         remark: archivedLR.remark,
         advance: archivedLR.advance ?? 0,
         diesel: archivedLR.diesel ?? 0,
+        isMtn: Boolean(archivedLR.isMtn),
         billSubmissionDate: archivedLR.billSubmissionDate,
         billNumber: archivedLR.billNumber,
         deliveryLocations: archivedLR.deliveryLocations,

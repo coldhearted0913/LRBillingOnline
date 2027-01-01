@@ -15,6 +15,7 @@ import {
   CONSIGNOR_LOCATIONS,
   CONSIGNEE_LOCATIONS,
   VEHICLE_AMOUNTS,
+  ADDITIONAL_BILL_AMOUNTS,
   LR_STATUS_OPTIONS,
   STATUS_COLORS
 } from '@/lib/constants';
@@ -62,6 +63,7 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
     'Quantity': '',
     'Advance': 0,
     'Diesel': 0,
+    'MTN': false,
     'status': 'LR Done',
   });
   
@@ -821,6 +823,7 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
         'Quantity': '',
         'Advance': 0,
         'Diesel': 0,
+        'MTN': false,
         'status': 'LR Done',
       });
       setSelectedConsignors([]);
@@ -1401,6 +1404,29 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
                         <option key={type} value={type}>{type}</option>
                       ))}
                     </select>
+                  )}
+                  {!isChintamani && (
+                    <label
+                      htmlFor="isMtn"
+                      className="mt-2 flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none"
+                    >
+                      <input
+                        id="isMtn"
+                        type="checkbox"
+                        checked={Boolean(formData['MTN'])}
+                        onChange={(e) => {
+                          setFormData(prev => ({ ...prev, 'MTN': e.target.checked }));
+                          setIsDirty(true);
+                        }}
+                        className="h-4 w-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500"
+                      />
+                      <span className="font-medium">MTN</span>
+                      <span className="text-xs text-gray-500">
+                        {formData['MTN'] && formData['Vehicle Type']
+                          ? `(Additional rate: ₹${(ADDITIONAL_BILL_AMOUNTS[formData['Vehicle Type'] as keyof typeof ADDITIONAL_BILL_AMOUNTS] ?? 0).toLocaleString('en-IN')})`
+                          : '(Charge additional rate as per vehicle type)'}
+                      </span>
+                    </label>
                   )}
                 </div>
                 

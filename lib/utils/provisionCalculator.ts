@@ -1,5 +1,5 @@
 import { LRData } from '@/lib/database';
-import { MONTHS, VEHICLE_AMOUNTS, REWORK_REVENUE_MULTIPLIER } from '@/lib/constants';
+import { MONTHS, VEHICLE_AMOUNTS, ADDITIONAL_BILL_AMOUNTS, REWORK_REVENUE_MULTIPLIER } from '@/lib/constants';
 
 export type ProvisionVehicleType = 'PICKUP' | 'TRUCK' | 'TRUCK(12MT)' | 'TOROUS';
 
@@ -24,6 +24,7 @@ export type ProvisionBucket = {
 export type ProvisionCalculation = {
   totalLrs: number;
   cancelledExcluded: number;
+  mtnExcluded: number;
   ldkPickupsExcluded: number;
   eligibleCount: number;
   totalAmount: number;
@@ -37,6 +38,7 @@ export type ProvisionCalcOptions = {
   year?: string; // 'YYYY' or 'All Years'
   includeLdkPickups?: boolean;
   vehicleAmounts?: Partial<Record<ProvisionVehicleType, number>>;
+  additionalBillAmounts?: Partial<Record<ProvisionVehicleType, number>>;
   reworkMultiplier?: number;
 };
 
@@ -49,8 +51,13 @@ export function normalizeProvisionVehicleType(value: unknown): ProvisionVehicleT
     : 'PICKUP') as ProvisionVehicleType;
 }
 
+export function isProvisionMtn(lr: LRData): boolean {
+  return Boolean(lr['MTN']);
+}
+
 /** LDK consignor → KOEL Kagal consignee pickups (additional / non-provision by default). */
 export function isLdkKoelPickup(lr: LRData): boolean {
+  if (isProvisionMtn(lr)) return false;
   const vt = normalizeProvisionVehicleType(lr['Vehicle Type']);
   if (vt !== 'PICKUP') return false;
   const consignor = String(lr['Consignor'] || '').toUpperCase();
@@ -96,9 +103,18 @@ export function matchesMonthYear(
 
 export function getProvisionUnitAmount(
   lr: LRData,
-  options: Pick<ProvisionCalcOptions, 'vehicleAmounts' | 'reworkMultiplier'> = {}
+  options: Pick<ProvisionCalcOptions, 'vehicleAmounts' | 'additionalBillAmounts' | 'reworkMultiplier'> = {}
 ): number {
   const vt = normalizeProvisionVehicleType(lr['Vehicle Type']);
+  if (isProvisionMtn(lr)) {
+    const additionalAmounts = {
+      PICKUP: options.additionalBillAmounts?.PICKUP ?? ADDITIONAL_BILL_AMOUNTS.PICKUP,
+      TRUCK: options.additionalBillAmounts?.TRUCK ?? ADDITIONAL_BILL_AMOUNTS.TRUCK,
+      'TRUCK(12MT)': options.additionalBillAmounts?.['TRUCK(12MT)'] ?? ADDITIONAL_BILL_AMOUNTS['TRUCK(12MT)'],
+      TOROUS: options.additionalBillAmounts?.TOROUS ?? ADDITIONAL_BILL_AMOUNTS.TOROUS,
+    };
+    return additionalAmounts[vt] || 0;
+  }
   const amounts = {
     PICKUP: options.vehicleAmounts?.PICKUP ?? VEHICLE_AMOUNTS.PICKUP,
     TRUCK: options.vehicleAmounts?.TRUCK ?? VEHICLE_AMOUNTS.TRUCK,
@@ -114,8 +130,9 @@ export function getProvisionUnitAmount(
 }
 
 /**
- * Company provision (revenue) for a month:
+ * Company provision (revenue billed to KFIL) for a month:
  * - excludes Cancelled
+ * - excludes MTN (billed to KOEL, not KFIL)
  * - excludes LDK→KOEL pickups unless includeLdkPickups
  * - rework (Kolhapur→Solapur) = 80% of vehicle rate (rounded)
  */
@@ -134,10 +151,13 @@ export function computeProvisionCalculation(
 
   const nonCancelled = monthFiltered.filter((lr) => lr.status !== 'Cancelled');
 
-  const ldkPickups = nonCancelled.filter(isLdkKoelPickup);
+  const mtnExcluded = nonCancelled.filter(isProvisionMtn).length;
+  const nonMtn = nonCancelled.filter((lr) => !isProvisionMtn(lr));
+
+  const ldkPickups = nonMtn.filter(isLdkKoelPickup);
   const eligible = includeLdkPickups
-    ? nonCancelled
-    : nonCancelled.filter((lr) => !isLdkKoelPickup(lr));
+    ? nonMtn
+    : nonMtn.filter((lr) => !isLdkKoelPickup(lr));
 
   const bucketMap = new Map<ProvisionBucketKey, ProvisionBucket>();
 
@@ -162,7 +182,7 @@ export function computeProvisionCalculation(
   for (const lr of eligible) {
     const vt = normalizeProvisionVehicleType(lr['Vehicle Type']);
     const rework = isProvisionReworkRoute(lr);
-    const kind = rework ? 'rework' : 'regular';
+    const kind: 'regular' | 'rework' = rework ? 'rework' : 'regular';
     const amount = getProvisionUnitAmount(lr, options);
     const bucket = ensureBucket(kind, vt, amount);
     bucket.count += 1;
@@ -190,6 +210,7 @@ export function computeProvisionCalculation(
   return {
     totalLrs: monthFiltered.length,
     cancelledExcluded,
+    mtnExcluded,
     ldkPickupsExcluded: includeLdkPickups ? 0 : ldkPickups.length,
     eligibleCount: eligible.length,
     totalAmount,
@@ -208,6 +229,7 @@ export function getProvisionEligibleLrs(
   return (lrs || []).filter((lr) => {
     if (!matchesMonthYear(lr, options.month, options.year)) return false;
     if (lr.status === 'Cancelled') return false;
+    if (isProvisionMtn(lr)) return false;
     if (!includeLdkPickups && isLdkKoelPickup(lr)) return false;
     return true;
   });

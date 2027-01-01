@@ -695,6 +695,7 @@ export default function Dashboard() {
       year: selectedYear,
       includeLdkPickups: includeLdkPickupsInProvision,
       vehicleAmounts: profitRates.vehicleAmounts,
+      additionalBillAmounts: profitRates.additionalBillAmounts,
       reworkMultiplier: profitRates.reworkRevenueMultiplier,
     });
   }, [lrs, selectedMonth, selectedYear, includeLdkPickupsInProvision, profitRates]);
@@ -1232,7 +1233,10 @@ export default function Dashboard() {
       const consignees = lr['Consignee']?.split('/').map((c: string) => c.trim()).filter((c: string) => c.length > 0) || [];
       const hasMultipleConsignees = consignees.length >= 2;
       
-      if (isRework) {
+      if (lr['MTN']) {
+        // MTN: charge additional rate only (do not add to Regular or Rework)
+        additionalLrs.push(lrNo);
+      } else if (isRework) {
         // Rework: Kolhapur → Solapur (any number of consignees)
         // Do NOT add to Regular Bill
         // Do NOT add to Additional Bill
@@ -1422,9 +1426,9 @@ export default function Dashboard() {
                   'Vehicle No': lr['Vehicle Number'] || '',
                   'Vehicle Type': vehicleType,
                   'FROM': lr['FROM'] || '',
-                  'Delivery Locations': consignees.slice(0, 2),
+                  'Delivery Locations': consignees.length > 0 ? consignees.slice(0, 2) : [lr['TO'] || ''],
                   'Amount': additionalAmount,
-                  'Delivery Count': consignees.length,
+                  'Delivery Count': Math.max(1, consignees.length),
                 };
               }).filter((e: any) => e !== null),
             }),
@@ -2787,6 +2791,11 @@ export default function Dashboard() {
                               >
                                 {lr['LR No']}
                               </button>
+                              {!isChintamani && lr['MTN'] && (
+                                <span className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-semibold bg-amber-100 text-amber-800 border border-amber-300 align-middle">
+                                  MTN
+                                </span>
+                              )}
                             </td>
                           )}
                           {visibleColumns.has('vehicleNo') && (
@@ -3258,6 +3267,9 @@ export default function Dashboard() {
                         {provisionCalculation.regularCount} regular
                         {' · '}
                         {provisionCalculation.reworkCount} rework
+                        {provisionCalculation.mtnExcluded > 0
+                          ? ` · ${provisionCalculation.mtnExcluded} MTN excluded (KOEL)`
+                          : ''}
                       </span>
                     </td>
                     <td className="px-3 py-3 text-right font-bold text-purple-700 text-lg tabular-nums">
@@ -4251,6 +4263,14 @@ export default function Dashboard() {
               <span className="text-gray-600">Vehicle Type</span>
               <span className="font-semibold text-gray-900">{detailLr?.['Vehicle Type'] || '-'}</span>
             </div>
+            {!isChintamani && detailLr?.['MTN'] && (
+              <div className="flex items-center justify-between text-xs sm:text-sm">
+                <span className="text-gray-600">Billing Mode</span>
+                <span className="font-semibold text-amber-800">
+                  MTN (₹{(ADDITIONAL_BILL_AMOUNTS[detailLr?.['Vehicle Type'] as keyof typeof ADDITIONAL_BILL_AMOUNTS] ?? 0).toLocaleString('en-IN')})
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between text-xs sm:text-sm">
               <span className="text-gray-600">Driver Name</span>
               <span className="font-semibold text-gray-900">{detailLr?.['Driver Name'] || '-'}</span>

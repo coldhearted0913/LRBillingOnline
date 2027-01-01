@@ -91,6 +91,7 @@ export async function POST(request: NextRequest) {
       remark: lrData['Remark'] || lrData['remark'] || '',
       advance: lrData['Advance'] ?? 0,
       diesel: lrData['Diesel'] ?? 0,
+      isMtn: Boolean(lrData['MTN'] ?? lrData.isMtn),
     };
     
     // Validate with Zod schema (Chintamani allows free-text Vehicle Type)

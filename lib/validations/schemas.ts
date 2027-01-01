@@ -60,6 +60,7 @@ const BaseLRSchema = z.object({
   remark: z.string().optional().or(z.literal('')),
   advance: z.union([z.number().nonnegative(), z.string().transform((v) => (v === '' ? 0 : Number(v)))]).optional(),
   diesel: z.union([z.number().nonnegative(), z.string().transform((v) => (v === '' ? 0 : Number(v)))]).optional(),
+  isMtn: z.boolean().optional(),
 });
 
 const consignorConsigneeRefine = (data: { consignor?: string; consignee?: string }) => {

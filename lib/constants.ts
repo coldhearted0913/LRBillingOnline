@@ -33,7 +33,7 @@ export const REWORK_REVENUE_MULTIPLIER = 0.8;
 export const ADDITIONAL_BILL_AMOUNTS = {
   'PICKUP': 1200,
   'TRUCK': 1800,
-  'TRUCK(12MT)': 0,
+  'TRUCK(12MT)': 1800,
   'TOROUS': 2400,
 } as const;
 

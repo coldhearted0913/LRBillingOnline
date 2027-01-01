@@ -18,6 +18,7 @@ export interface LrFinancials {
   additionalRevenuePortion: number;
   isRework: boolean;
   isAdditionalRecord: boolean;
+  isMtn?: boolean;
 }
 
 export interface PreparedFinancialEntry {

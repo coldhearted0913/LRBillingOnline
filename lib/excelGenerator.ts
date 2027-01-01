@@ -2,13 +2,21 @@ import ExcelJS from 'exceljs';
 import path from 'path';
 import fs from 'fs';
 import { LRData } from './database';
-import { VEHICLE_AMOUNTS, MANGESH_EWAY_BILL, MANGESH_PAN } from './constants';
+import { VEHICLE_AMOUNTS, ADDITIONAL_BILL_AMOUNTS, MANGESH_EWAY_BILL, MANGESH_PAN } from './constants';
 import { computeReworkAmount } from './utils';
 import {
   getProvisionEligibleLrs,
   getProvisionUnitAmount,
   isProvisionReworkRoute,
 } from './utils/provisionCalculator';
+
+const getStandardBillAmount = (lrData: LRData): number => {
+  const vt = lrData['Vehicle Type'] as keyof typeof VEHICLE_AMOUNTS;
+  if (lrData['MTN']) {
+    return ADDITIONAL_BILL_AMOUNTS[vt] || 0;
+  }
+  return VEHICLE_AMOUNTS[vt] || 0;
+};
 
 const INVOICE_DIR = path.join(process.cwd(), 'invoices');
 const TEMPLATES_DIR = process.cwd(); // Current directory for templates
@@ -193,7 +201,7 @@ export const generateMangeshInvoice = async (
   if (!worksheet) throw new Error('Invoice template worksheet not found');
   
   const vehicleType = lrData['Vehicle Type'];
-  const amount = VEHICLE_AMOUNTS[vehicleType as keyof typeof VEHICLE_AMOUNTS] || 0;
+  const amount = getStandardBillAmount(lrData);
   
   // Fill invoice data
   if (lrData['Invoice No']) {
@@ -365,7 +373,7 @@ export const updateFinalSubmissionSheet = async (
   }
   
   // Fill row data
-  const amount = VEHICLE_AMOUNTS[vehicleType as keyof typeof VEHICLE_AMOUNTS] || 0;
+  const amount = getStandardBillAmount(lrData);
   
   worksheet.getCell(insertRow, 1).value = srNo; // Sr No
   worksheet.getCell(insertRow, 2).value = lrData['LR No'].toUpperCase(); // LR No
@@ -496,7 +504,7 @@ export const appendFinalSubmissionSheetBatch = async (
       if (prev && !isNaN(Number(prev))) srNo = Number(prev) + 1;
     }
 
-    const amount = (VEHICLE_AMOUNTS as any)[vehicleType] || 0;
+    const amount = getStandardBillAmount(lrData);
     worksheet.getCell(insertRow, 1).value = srNo;
     worksheet.getCell(insertRow, 2).value = lrData['LR No'] || '';
     worksheet.getCell(insertRow, 3).value = formatDateToDDMMYYYY(lrData['LR Date'] || '');

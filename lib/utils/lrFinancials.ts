@@ -47,7 +47,8 @@ export const computeLrFinancials = (
 
   const from = (lr['FROM'] ?? '').toString().toLowerCase().trim();
   const to = toColumnRaw.toLowerCase();
-  const isRework = !isAdditionalRecord && from === 'kolhapur' && to === 'solapur';
+  const isMtn = !isAdditionalRecord && Boolean(lr['MTN']);
+  const isRework = !isAdditionalRecord && !isMtn && from === 'kolhapur' && to === 'solapur';
 
   const baseRevenue = rates.vehicleAmounts[vehicleType] || 0;
   const regularDriverPayment = rates.driverPayments[vehicleType] || 0;
@@ -64,6 +65,12 @@ export const computeLrFinancials = (
     revenue = parseNumericField(lr['Amount']);
     driverPayment = 0;
     billType = 'additional';
+    additionalRevenuePortion = revenue;
+  } else if (isMtn) {
+    revenue = additionalAmount;
+    driverPayment = 0;
+    billType = 'additional';
+    regularBaseRevenue = 0;
     additionalRevenuePortion = revenue;
   } else if (finalHasAdditionalDelivery && !isRework) {
     const additionalMultiplier = Math.max(0, finalLocationCount - 1);
@@ -94,5 +101,6 @@ export const computeLrFinancials = (
     additionalRevenuePortion,
     isRework,
     isAdditionalRecord,
+    isMtn,
   };
 };

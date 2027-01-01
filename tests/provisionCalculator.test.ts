@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeProvisionCalculation, isLdkKoelPickup } from '@/lib/utils/provisionCalculator';
+import { computeLrFinancials } from '@/lib/utils/lrFinancials';
 import type { LRData } from '@/lib/database';
 
 const baseLr = (overrides: Partial<LRData>): LRData =>
@@ -97,5 +98,34 @@ describe('provisionCalculator', () => {
     expect(result.eligibleCount).toBe(2);
     // 17209 + round(17209 * 0.8 = 13767.2) = 13767
     expect(result.totalAmount).toBe(17209 + 13767);
+  });
+
+  it('excludes MTN LRs from provision (billed to KOEL) while pricing them at additional rate in financials', () => {
+    const lrs = [
+      baseLr({ 'LR No': '20', 'Vehicle Type': 'PICKUP', MTN: true, Consignor: 'LDK', Consignee: 'KOEL' }),
+      baseLr({ 'LR No': '21', 'Vehicle Type': 'TRUCK', MTN: true, FROM: 'Kolhapur', TO: 'SOLAPUR' }),
+      baseLr({ 'LR No': '22', 'Vehicle Type': 'TOROUS', MTN: true }),
+      baseLr({ 'LR No': '23', 'Vehicle Type': 'TRUCK', MTN: false }),
+    ];
+    const result = computeProvisionCalculation(lrs, {
+      month: 'August',
+      year: '2026',
+      includeLdkPickups: true,
+    });
+    expect(result.eligibleCount).toBe(1);
+    expect(result.mtnExcluded).toBe(3);
+    expect(result.ldkPickupsExcluded).toBe(0);
+    expect(result.totalAmount).toBe(12484);
+
+    expect(computeLrFinancials(lrs[0]).revenue).toBe(1200);
+    const fin = computeLrFinancials(lrs[1]);
+    expect(fin.revenue).toBe(1800);
+    expect(fin.driverPayment).toBe(0);
+    expect(fin.billType).toBe('additional');
+    expect(fin.isMtn).toBe(true);
+    expect(computeLrFinancials(lrs[2]).revenue).toBe(2400);
+    expect(
+      computeLrFinancials(baseLr({ 'LR No': '24', 'Vehicle Type': 'TRUCK(12MT)', MTN: true })).revenue
+    ).toBe(1800);
   });
 });

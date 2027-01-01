@@ -797,7 +797,7 @@ export default function AdditionalBillForm({ onBack, selectedLrs = [] }: Additio
                       }
                     </p>
                     <p className="text-xs text-purple-500 mt-1">
-                      Formula: Base Amount × (Destinations - 1) | Base amounts: PICKUP ₹1,200 | TRUCK ₹1,800 | TOROUS ₹2,400
+                      Formula: Base Amount × (Destinations - 1) | Base amounts: PICKUP ₹1,200 | TRUCK ₹1,800 | TRUCK(12MT) ₹1,800 | TOROUS ₹2,400
                     </p>
                   </div>
                   <div className="text-2xl font-bold text-purple-600">
