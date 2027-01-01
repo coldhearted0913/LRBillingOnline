@@ -1,14 +1,16 @@
 import { LRData } from '@/lib/database';
 import { MONTHS, VEHICLE_AMOUNTS, REWORK_REVENUE_MULTIPLIER } from '@/lib/constants';
 
-export type ProvisionVehicleType = 'PICKUP' | 'TRUCK' | 'TOROUS';
+export type ProvisionVehicleType = 'PICKUP' | 'TRUCK' | 'TRUCK(12MT)' | 'TOROUS';
 
 export type ProvisionBucketKey =
   | 'regular|PICKUP'
   | 'regular|TRUCK'
+  | 'regular|TRUCK(12MT)'
   | 'regular|TOROUS'
   | 'rework|PICKUP'
   | 'rework|TRUCK'
+  | 'rework|TRUCK(12MT)'
   | 'rework|TOROUS';
 
 export type ProvisionBucket = {
@@ -38,7 +40,7 @@ export type ProvisionCalcOptions = {
   reworkMultiplier?: number;
 };
 
-const KNOWN_TYPES: ProvisionVehicleType[] = ['PICKUP', 'TRUCK', 'TOROUS'];
+const KNOWN_TYPES: ProvisionVehicleType[] = ['PICKUP', 'TRUCK', 'TRUCK(12MT)', 'TOROUS'];
 
 export function normalizeProvisionVehicleType(value: unknown): ProvisionVehicleType {
   const upper = String(value || '').trim().toUpperCase();
@@ -100,6 +102,7 @@ export function getProvisionUnitAmount(
   const amounts = {
     PICKUP: options.vehicleAmounts?.PICKUP ?? VEHICLE_AMOUNTS.PICKUP,
     TRUCK: options.vehicleAmounts?.TRUCK ?? VEHICLE_AMOUNTS.TRUCK,
+    'TRUCK(12MT)': options.vehicleAmounts?.['TRUCK(12MT)'] ?? VEHICLE_AMOUNTS['TRUCK(12MT)'],
     TOROUS: options.vehicleAmounts?.TOROUS ?? VEHICLE_AMOUNTS.TOROUS,
   };
   const base = amounts[vt] || 0;
@@ -171,9 +174,11 @@ export function computeProvisionCalculation(
 
   const bucketOrder: ProvisionBucketKey[] = [
     'regular|TRUCK',
+    'regular|TRUCK(12MT)',
     'regular|TOROUS',
     'regular|PICKUP',
     'rework|TRUCK',
+    'rework|TRUCK(12MT)',
     'rework|TOROUS',
     'rework|PICKUP',
   ];

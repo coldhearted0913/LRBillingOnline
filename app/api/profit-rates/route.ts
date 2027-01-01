@@ -152,7 +152,7 @@ export async function PUT(request: NextRequest) {
       : normalizeProfitRates(ratesInput);
 
     // Reject clearly nonsense values (e.g. transporter pay higher than company by huge margin is allowed, but negative already stripped)
-    for (const type of ['PICKUP', 'TRUCK', 'TOROUS'] as const) {
+    for (const type of ['PICKUP', 'TRUCK', 'TRUCK(12MT)', 'TOROUS'] as const) {
       if (nextRates.vehicleAmounts[type] > 1_000_000 || nextRates.driverPayments[type] > 1_000_000) {
         return NextResponse.json(
           { error: `Amount for ${type} looks unrealistically high. Cap is ₹10,00,000.` },

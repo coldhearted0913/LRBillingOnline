@@ -11,7 +11,7 @@ const BaseLRSchema = z.object({
   
   vehicleNumber: z.string().optional().or(z.literal('')),
   
-  vehicleType: z.enum(['PICKUP', 'TRUCK', 'TOROUS']),
+  vehicleType: z.enum(['PICKUP', 'TRUCK', 'TRUCK(12MT)', 'TOROUS']),
   
   driverName: z.string()
     .min(2, 'Driver name must be at least 2 characters')
@@ -79,7 +79,7 @@ const consignorConsigneeRefine = (data: { consignor?: string; consignee?: string
   return true;
 };
 
-// LR Form Validation Schema (Mangesh: strict PICKUP/TRUCK/TOROUS)
+// LR Form Validation Schema (Mangesh: strict PICKUP/TRUCK/TRUCK(12MT)/TOROUS)
 export const LRSchema = BaseLRSchema.refine(consignorConsigneeRefine, {
   message: 'Consignor and Consignee cannot be the same',
   path: ['consignee'],
@@ -203,8 +203,8 @@ export const AdditionalBillSaveSchema = z.object({
     .min(1, 'Vehicle Number is required')
     .max(50, 'Vehicle Number must be less than 50 characters'),
   
-  'Vehicle Type': z.enum(['PICKUP', 'TRUCK', 'TOROUS'], {
-    message: 'Vehicle Type must be PICKUP, TRUCK, or TOROUS',
+  'Vehicle Type': z.enum(['PICKUP', 'TRUCK', 'TRUCK(12MT)', 'TOROUS'], {
+    message: 'Vehicle Type must be PICKUP, TRUCK, TRUCK(12MT), or TOROUS',
   }),
   
   'FROM': z.string()
@@ -256,8 +256,8 @@ export const ReworkBillSaveSchema = z.object({
     .min(1, 'Vehicle Number is required')
     .max(50, 'Vehicle Number must be less than 50 characters'),
   
-  'Vehicle Type': z.enum(['PICKUP', 'TRUCK', 'TOROUS'], {
-    message: 'Vehicle Type must be PICKUP, TRUCK, or TOROUS',
+  'Vehicle Type': z.enum(['PICKUP', 'TRUCK', 'TRUCK(12MT)', 'TOROUS'], {
+    message: 'Vehicle Type must be PICKUP, TRUCK, TRUCK(12MT), or TOROUS',
   }),
   
   'FROM': z.string()

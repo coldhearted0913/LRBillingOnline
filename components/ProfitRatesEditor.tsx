@@ -24,7 +24,7 @@ import {
 } from '@/lib/types/profitRates';
 import { NormalizedVehicleType } from '@/lib/types/dashboard';
 
-const VEHICLE_TYPES: NormalizedVehicleType[] = ['PICKUP', 'TRUCK', 'TOROUS'];
+const VEHICLE_TYPES: NormalizedVehicleType[] = ['PICKUP', 'TRUCK', 'TRUCK(12MT)', 'TOROUS'];
 
 type ProfitRatesEditorProps = {
   open: boolean;

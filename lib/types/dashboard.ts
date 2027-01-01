@@ -1,6 +1,6 @@
 import { LRData } from '@/lib/database';
 
-export type NormalizedVehicleType = 'PICKUP' | 'TRUCK' | 'TOROUS';
+export type NormalizedVehicleType = 'PICKUP' | 'TRUCK' | 'TRUCK(12MT)' | 'TOROUS';
 
 export type BillType = 'regular' | 'rework' | 'additional';
 

@@ -2,7 +2,7 @@ import { LRData } from '@/lib/database';
 import { NormalizedVehicleType, LrFinancials, BillType } from '@/lib/types/dashboard';
 import { DEFAULT_PROFIT_RATES, ProfitRates } from '@/lib/types/profitRates';
 
-export const KNOWN_VEHICLE_TYPES: NormalizedVehicleType[] = ['PICKUP', 'TRUCK', 'TOROUS'];
+export const KNOWN_VEHICLE_TYPES: NormalizedVehicleType[] = ['PICKUP', 'TRUCK', 'TRUCK(12MT)', 'TOROUS'];
 
 export const normalizeVehicleType = (value: unknown): NormalizedVehicleType => {
   const fallback: NormalizedVehicleType = 'PICKUP';

@@ -8,6 +8,7 @@ export function useDashboardStats(statsData: LRData[]) {
     const vehicleTypeBreakdown: Record<string, number> = {
       PICKUP: 0,
       TRUCK: 0,
+      'TRUCK(12MT)': 0,
       TOROUS: 0,
     };
 
@@ -67,7 +68,7 @@ export function useDashboardStats(statsData: LRData[]) {
       pendingBills: lrCollectedCount,
       pendingSubmission: billDoneCount,
       thisMonth: statsData.length,
-      vehicleTypeBreakdown: vehicleTypeBreakdown as Record<'PICKUP' | 'TRUCK' | 'TOROUS', number>,
+      vehicleTypeBreakdown: vehicleTypeBreakdown as Record<'PICKUP' | 'TRUCK' | 'TRUCK(12MT)' | 'TOROUS', number>,
       estimatedRevenue: totalRevenue,
       totalExpenses,
       totalProfit,
@@ -98,6 +99,7 @@ export function useDashboardStats(statsData: LRData[]) {
     const vehicleBreakdown: Record<string, { revenue: number; expenses: number; profit: number; count: number }> = {
       PICKUP: { revenue: 0, expenses: 0, profit: 0, count: 0 },
       TRUCK: { revenue: 0, expenses: 0, profit: 0, count: 0 },
+      'TRUCK(12MT)': { revenue: 0, expenses: 0, profit: 0, count: 0 },
       TOROUS: { revenue: 0, expenses: 0, profit: 0, count: 0 },
     };
 

@@ -269,7 +269,7 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
     const fetchVehicles = async () => {
       if (formData['Vehicle Type']) {
         try {
-          const response = await fetch(`/api/vehicles?vehicleType=${formData['Vehicle Type']}`);
+          const response = await fetch(`/api/vehicles?vehicleType=${encodeURIComponent(formData['Vehicle Type'])}`);
           if (response.ok) {
             const data = await response.json();
             setAvailableVehicles(data.vehicles || []);
@@ -332,7 +332,7 @@ export default function LRForm({ editingLr, onBack }: LRFormProps) {
     
     try {
       const response = await fetchWithCSRF(
-        `/api/vehicles?vehicleNumber=${vehicleNumber}&vehicleType=${formData['Vehicle Type']}`,
+        `/api/vehicles?vehicleNumber=${encodeURIComponent(vehicleNumber)}&vehicleType=${encodeURIComponent(formData['Vehicle Type'] || '')}`,
         { method: 'DELETE' }
       );
       

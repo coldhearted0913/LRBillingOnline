@@ -33,6 +33,12 @@ describe('computeReworkAmount', () => {
     expect(base).toBe(5500);
     expect(effective).toBe(4400);
   });
+
+  it('computes 80% rounded for TRUCK(12MT)', () => {
+    const { base, effective } = computeReworkAmount('TRUCK(12MT)');
+    expect(base).toBe(17209);
+    expect(effective).toBe(13767);
+  });
 });
 
 

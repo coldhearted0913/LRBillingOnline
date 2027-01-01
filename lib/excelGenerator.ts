@@ -275,13 +275,25 @@ export const updateFinalSubmissionSheet = async (
     }
   }
   
+  if (!headingRow && vehicleType.toUpperCase() === 'TRUCK(12MT)') {
+    // Fallback to TRUCK section if template doesn't yet have a separate TRUCK(12MT) heading
+    for (let r = 1; r <= worksheet.rowCount; r++) {
+      const cellValue = worksheet.getCell(r, 1).value?.toString().trim().toUpperCase();
+      if (cellValue === 'TRUCK') {
+        headingRow = r;
+        console.log(`[FINAL-SHEET] Using TRUCK section at row ${r} for ${vehicleType}`);
+        break;
+      }
+    }
+  }
+
   if (!headingRow) {
     throw new Error(`Vehicle type ${vehicleType} heading not found in Final Submission Sheet`);
   }
   
   // Find insertion row (after header, before next vehicle type or empty)
   let insertRow = headingRow + 2; // Skip heading and header row
-  const vehicleHeadings = ['PICKUP', 'TRUCK', 'TOROUS'];
+  const vehicleHeadings = ['PICKUP', 'TRUCK', 'TRUCK(12MT)', 'TOROUS'];
   
   console.log(`[FINAL-SHEET] Starting insertion search from row ${insertRow}`);
   
@@ -430,12 +442,19 @@ export const appendFinalSubmissionSheetBatch = async (
   const worksheet = workbook.getWorksheet(1);
   if (!worksheet) throw new Error('Final Submission Sheet worksheet not found');
 
-  const vehicleHeadings = ['PICKUP', 'TRUCK', 'TOROUS'];
+  const vehicleHeadings = ['PICKUP', 'TRUCK', 'TRUCK(12MT)', 'TOROUS'];
 
   const findHeadingRow = (vehicleType: string): number => {
+    const target = vehicleType.toUpperCase();
     for (let r = 1; r <= worksheet.rowCount; r++) {
       const cellValue = worksheet.getCell(r, 1).value?.toString().trim().toUpperCase();
-      if (cellValue === vehicleType.toUpperCase()) return r;
+      if (cellValue === target) return r;
+    }
+    if (target === 'TRUCK(12MT)') {
+      for (let r = 1; r <= worksheet.rowCount; r++) {
+        const cellValue = worksheet.getCell(r, 1).value?.toString().trim().toUpperCase();
+        if (cellValue === 'TRUCK') return r;
+      }
     }
     return 0;
   };

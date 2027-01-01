@@ -110,6 +110,7 @@ export default function AdminDashboard() {
       vehicleTypes: {
         'PICKUP': allLrs.filter(lr => lr['Vehicle Type'] === 'PICKUP').length,
         'TRUCK': allLrs.filter(lr => lr['Vehicle Type'] === 'TRUCK').length,
+        'TRUCK(12MT)': allLrs.filter(lr => lr['Vehicle Type'] === 'TRUCK(12MT)').length,
         'TOROUS': allLrs.filter(lr => lr['Vehicle Type'] === 'TOROUS').length,
       },
     });

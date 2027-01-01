@@ -7,6 +7,7 @@ export const MANGESH_PAN = 'AUBPJ7471R';
 export const VEHICLE_AMOUNTS = {
   'PICKUP': 5500,
   'TRUCK': 12484,
+  'TRUCK(12MT)': 17209,
   'TOROUS': 26933,
 } as const;
 
@@ -14,6 +15,7 @@ export const VEHICLE_AMOUNTS = {
 export const DRIVER_PAYMENTS = {
   'PICKUP': 5000,
   'TRUCK': 9900,
+  'TRUCK(12MT)': 0,
   'TOROUS': 18000,
 } as const;
 
@@ -21,6 +23,7 @@ export const DRIVER_PAYMENTS = {
 export const REWORK_DRIVER_PAYMENTS = {
   'PICKUP': 4400,
   'TRUCK': 8800,
+  'TRUCK(12MT)': 0,
   'TOROUS': 14500,
 } as const;
 
@@ -30,6 +33,7 @@ export const REWORK_REVENUE_MULTIPLIER = 0.8;
 export const ADDITIONAL_BILL_AMOUNTS = {
   'PICKUP': 1200,
   'TRUCK': 1800,
+  'TRUCK(12MT)': 0,
   'TOROUS': 2400,
 } as const;
 

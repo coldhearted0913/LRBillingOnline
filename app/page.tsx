@@ -704,6 +704,7 @@ export default function Dashboard() {
     const vehicleTypeBreakdown: Record<NormalizedVehicleType, number> = {
       PICKUP: 0,
       TRUCK: 0,
+      'TRUCK(12MT)': 0,
       TOROUS: 0,
     };
     
@@ -799,6 +800,7 @@ export default function Dashboard() {
     const vehicleBreakdown: Record<NormalizedVehicleType, { revenue: number; expenses: number; profit: number; count: number }> = {
       PICKUP: { revenue: 0, expenses: 0, profit: 0, count: 0 },
       TRUCK: { revenue: 0, expenses: 0, profit: 0, count: 0 },
+      'TRUCK(12MT)': { revenue: 0, expenses: 0, profit: 0, count: 0 },
       TOROUS: { revenue: 0, expenses: 0, profit: 0, count: 0 },
     };
 
@@ -2186,6 +2188,20 @@ export default function Dashboard() {
                       </div>
                     </div>
                     
+                    {/* TRUCK(12MT) */}
+                    <div>
+                      <div className="flex justify-between items-center mb-1">
+                        <span className="text-xs font-medium text-rose-700">TRUCK(12MT)</span>
+                        <Badge variant="secondary" className="bg-rose-200 text-rose-800 text-xs">{stats.vehicleTypeBreakdown['TRUCK(12MT)']}</Badge>
+                      </div>
+                      <div className="w-full bg-rose-200 rounded-full h-1.5 overflow-hidden">
+                        <div 
+                          className="bg-gradient-to-r from-rose-500 to-rose-600 h-1.5 rounded-full transition-all duration-500 ease-out"
+                          style={{ width: stats.total > 0 ? `${(stats.vehicleTypeBreakdown['TRUCK(12MT)'] / stats.total) * 100}%` : '0%' }}
+                        ></div>
+                      </div>
+                    </div>
+
                     {/* TOROUS */}
                     <div>
                       <div className="flex justify-between items-center mb-1">
@@ -3200,9 +3216,11 @@ export default function Dashboard() {
                       const typeLabel =
                         b.vehicleType === 'TOROUS'
                           ? 'Taurus'
-                          : b.vehicleType === 'TRUCK'
-                            ? 'Truck'
-                            : 'Pickup';
+                          : b.vehicleType === 'TRUCK(12MT)'
+                            ? 'Truck (12MT)'
+                            : b.vehicleType === 'TRUCK'
+                              ? 'Truck'
+                              : 'Pickup';
                       const label =
                         b.kind === 'rework'
                           ? `Rework / Rejection ${typeLabel}`

@@ -78,4 +78,24 @@ describe('provisionCalculator', () => {
     expect(result.eligibleCount).toBe(1);
     expect(result.totalAmount).toBe(5500);
   });
+
+  it('supports TRUCK(12MT) at 17209 regular and 80% rework', () => {
+    const lrs = [
+      baseLr({ 'LR No': '10', 'Vehicle Type': 'TRUCK(12MT)' }),
+      baseLr({
+        'LR No': '11',
+        'Vehicle Type': 'TRUCK(12MT)',
+        FROM: 'Kolhapur',
+        TO: 'SOLAPUR',
+      }),
+    ];
+    const result = computeProvisionCalculation(lrs, {
+      month: 'August',
+      year: '2026',
+      includeLdkPickups: false,
+    });
+    expect(result.eligibleCount).toBe(2);
+    // 17209 + round(17209 * 0.8 = 13767.2) = 13767
+    expect(result.totalAmount).toBe(17209 + 13767);
+  });
 });

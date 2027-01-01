@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { sanitizeVehicleNumber } from '@/lib/utils/sanitize';
+import { sanitizeVehicleNumber, sanitizeVehicleType } from '@/lib/utils/sanitize';
 import { applyApiMiddleware } from '@/lib/middleware/apiMiddleware';
 import { requireSessionCompany } from '@/lib/auth-company';
 
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
     }
 
     vehicleNumber = sanitizeVehicleNumber(vehicleNumber);
-    vehicleType = sanitizeVehicleNumber(vehicleType);
+    vehicleType = sanitizeVehicleType(vehicleType);
 
     const existingVehicle = await prisma.vehicle.findUnique({
       where: {

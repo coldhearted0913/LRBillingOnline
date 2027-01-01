@@ -105,6 +105,18 @@ export function sanitizeVehicleNumber(input: string | null | undefined): string 
 }
 
 /**
+ * Sanitize vehicle type/category - allows alphanumeric, spaces, hyphens, and parentheses (e.g. TRUCK(12MT))
+ */
+export function sanitizeVehicleType(input: string | null | undefined): string {
+  if (!input) return '';
+
+  return input
+    .replace(/[^a-zA-Z0-9\s\-()]/g, '')
+    .trim()
+    .toUpperCase();
+}
+
+/**
  * Sanitize LR number - allows alphanumeric and common format characters
  * Use for LR number validation
  */
