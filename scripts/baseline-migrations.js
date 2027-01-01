@@ -18,14 +18,59 @@ const migrations = fs.readdirSync(migrationsDir)
 
 console.log(`Found ${migrations.length} migrations to baseline`);
 
+// Prefer a direct (non-pooled) connection for Prisma advisory locks/migrations.
+// Neon transaction poolers (*-pooler.*.neon.tech) can leak session advisory locks
+// and cause P1002 timeouts during `prisma migrate deploy`.
+function getMigrationDatabaseUrl() {
+  if (process.env.DIRECT_URL) {
+    return process.env.DIRECT_URL;
+  }
+  const dbUrl = process.env.DATABASE_URL || '';
+  if (dbUrl.includes('neon.tech') && dbUrl.includes('-pooler.')) {
+    console.log('Using direct Neon endpoint (without -pooler.) for migrations');
+    return dbUrl.replace('-pooler.', '.');
+  }
+  return dbUrl;
+}
+
+const migrationEnv = {
+  ...process.env,
+  PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING: '1',
+  ...(getMigrationDatabaseUrl() ? { DATABASE_URL: getMigrationDatabaseUrl() } : {}),
+};
+
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function runMigrateDeployWithRetry(maxAttempts = 3) {
+  let lastError;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return execSync('npx prisma migrate deploy', {
+        stdio: 'pipe',
+        encoding: 'utf8',
+        env: migrationEnv,
+      });
+    } catch (error) {
+      lastError = error;
+      const msg = (error.stdout?.toString() || '') + (error.stderr?.toString() || '') + (error.message || '');
+      const isLockTimeout = msg.includes('P1002') || msg.includes('pg_advisory_lock');
+      if (isLockTimeout && attempt < maxAttempts) {
+        console.warn(`Migration lock timeout (attempt ${attempt}/${maxAttempts}), retrying in 3s...`);
+        sleepSync(3000);
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError;
+}
+
 // Try to run migrate deploy first
 try {
   console.log('Attempting to run prisma migrate deploy...');
-  const output = execSync('npx prisma migrate deploy', { 
-    stdio: 'pipe',
-    encoding: 'utf8',
-    env: { ...process.env, PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING: '1' }
-  });
+  const output = runMigrateDeployWithRetry(3);
   console.log(output);
   console.log('Migrations deployed successfully');
   process.exit(0);
@@ -49,7 +94,7 @@ try {
         const resolveOutput = execSync(`npx prisma migrate resolve --applied ${migration}`, {
           stdio: 'pipe',
           encoding: 'utf8',
-          env: { ...process.env, PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING: '1' }
+          env: migrationEnv,
         });
         console.log(resolveOutput);
         console.log(`✓ Marked migration ${migration} as applied`);
@@ -65,11 +110,7 @@ try {
     // Now try migrate deploy again
     console.log('Running prisma migrate deploy after baseline...');
     try {
-      const deployOutput = execSync('npx prisma migrate deploy', {
-        stdio: 'pipe',
-        encoding: 'utf8',
-        env: { ...process.env, PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING: '1' }
-      });
+      const deployOutput = runMigrateDeployWithRetry(3);
       console.log(deployOutput);
       console.log('Migrations deployed successfully after baseline');
       process.exit(0);
